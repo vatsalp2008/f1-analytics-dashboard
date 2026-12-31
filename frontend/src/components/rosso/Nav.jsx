@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { IS_PUBLIC_BUILD } from '../../utils/data-source';
 import { FEATURED_ROUND, SEASON } from '../../utils/race-format';
 
 const LINKS = [
@@ -24,7 +25,7 @@ export default function Nav() {
         <Link className="brand" to="/" aria-label="F1 Analytics, home">F1 ANALYTICS<span className="tricolore" /></Link>
         <nav className="nav-links" aria-label="Sections">
           {LINKS.map((l) => <Link key={l.label} to={l.to}>{l.label}</Link>)}
-          <NavLink to="/replay">Replay</NavLink>
+          {!IS_PUBLIC_BUILD && <NavLink to="/replay">Replay</NavLink>}
         </nav>
         <span className="sp" />
         <span className="season">{SEASON} SEASON</span>

@@ -41,9 +41,9 @@ export default function LightsOut({ reduced, onReveal }) {
 
   if (!show) return null;
   return (
-    <div className="intro" ref={ref} aria-hidden="true">
-      <div className="gantry">{[0, 1, 2, 3, 4].map((i) => <i className="lamp" key={i} />)}</div>
-      <p>Starting sequence</p>
+    <div className="intro" ref={ref}>
+      <div className="gantry" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i className="lamp" key={i} />)}</div>
+      <p aria-hidden="true">Starting sequence</p>
       <button className="skip" type="button" onClick={finish}>Skip intro</button>
     </div>
   );
