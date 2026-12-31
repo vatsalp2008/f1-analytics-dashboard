@@ -154,7 +154,7 @@ def test_sets_nobody_drove_on_are_left_out():
 def small_race(**changes):
     """Three cars over ten laps, with nothing happening."""
     d = {"season": 2026, "round": 1, "name": "Test Grand Prix", "grid": [0, 1, 2], "moves": [], "passes": [],
-         "cars": [{"code": "LEC", "finish": "1"}, {"code": "NOR", "finish": "2"}, {"code": "HAM", "finish": "3"}],
+         "cars": [{"code": "LEC", "finish": "1", "out": None}, {"code": "NOR", "finish": "2", "out": None}, {"code": "HAM", "finish": "3", "out": None}],
          "laps": {c: [k * 80.0 for k in range(11)] for c in ("LEC", "NOR", "HAM")}}
     return {**d, **changes}
 
@@ -166,12 +166,19 @@ def test_a_late_pass_for_the_lead_beats_simply_winning():
 
 
 def test_a_great_start_is_a_moment_and_a_poor_one_is_not():
-    cars = [{"code": f"D{i:02d}", "finish": str(i + 1)} for i in range(12)]
+    cars = [{"code": f"D{i:02d}", "finish": str(i + 1), "out": None} for i in range(12)]
     race = small_race(cars=cars, grid=list(range(12)), laps={c["code"]: [0.0, 90.0, 180.0, 270.0] for c in cars},
                       moves=[[20.0, 9, 5], [21.0, 4, 10]])
     moments = replay.race_moments(race)
     assert moments["D09"] == {**moments["D09"], "kind": "start", "gained": 5, "pos": 5, "t": 0}
     assert "D04" not in moments
+
+
+def test_a_pass_is_for_the_place_among_cars_still_running():
+    race = small_race(passes=[[400.0, 2, 1, 2]], moves=[[400.0, 2, 2], [400.0, 1, 3]])
+    assert replay.race_moments(race)["HAM"]["pos"] == 2
+    race["cars"][0] = {"code": "LEC", "finish": "DNF", "out": 395.0}  # stopped just before, and still first in the timing
+    assert replay.race_moments(race)["HAM"]["pos"] == 1
 
 
 def test_best_moments_vary():

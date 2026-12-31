@@ -163,6 +163,12 @@ def places_at(details: dict, t: float) -> dict[int, int]:
     return place
 
 
+def place_among_running(details: dict, car: int, t: float) -> int:
+    """A car's position with the retired ones left out: they can stay ahead in the timing for a lap or two."""
+    places = places_at(details, t)
+    return places[car] - sum(c["out"] is not None and c["out"] <= t and places.get(i, 99) < places[car] for i, c in enumerate(details["cars"]))
+
+
 def lap_chart(details: dict) -> dict:
     """Running order at the end of every lap, {"total": laps, "positions": {code: [place or None, ...]}}.
 
@@ -194,9 +200,10 @@ def race_moments(d: dict) -> dict[str, dict]:
         if score > best.get(codes[car], {"score": 0})["score"]:
             best[codes[car]] = {"season": d["season"], "round": d["round"], "race": d["name"], **moment, "score": round(score, 1)}
 
-    for t, a, b, pos in d["passes"]:
+    for t, a, b, _ in d["passes"]:
         crowd = sum(abs(t - other[0]) < 3 and other[1] == a for other in d["passes"]) - 1  # sweeping past several at once is usually their pit stops or trouble
         lap = sum(start <= t for start in d["laps"].get(codes[a], [0])[:-1])
+        pos = place_among_running(d, a, t)
         offer(a, (13 - min(pos, 13)) * 2 + (13 - min(finish[b], 13)) * 0.5 + 4 * lap / laps - 6 * crowd,
               kind="pass", t=t, lap=lap, other=codes[b], pos=pos)
     grid = {car: i + 1 for i, car in enumerate(d["grid"])}
@@ -207,7 +214,7 @@ def race_moments(d: dict) -> dict[str, dict]:
             if grid[car] - after >= 3:
                 offer(car, min(grid[car] - after, 10) * 1.5 + (13 - min(after, 13)) * 0.8, kind="start", t=0, lap=1, gained=grid[car] - after, pos=after)
         if finish[car] == 1 and d["cars"][car]["finish"] == "1":
-            offer(car, 22, kind="win", t=round(clock[-1] - 40, 1), lap=len(clock) - 1, pos=1)
+            offer(car, 31, kind="win", t=round(clock[-1] - 40, 1), lap=len(clock) - 1, pos=1)
     return best
 
 
