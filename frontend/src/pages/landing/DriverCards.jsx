@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { gsap, ScrollTrigger, countUp, useGSAP } from '../../utils/motion';
-import { imageUrl } from '../../utils/data-source';
+import { imageUrl, loadDriverPhotos } from '../../utils/data-source';
 import { setFavorite, useFavorite } from '../../utils/favorite';
 import { FERRARI, isClassified } from '../../utils/race-format';
 
@@ -41,17 +41,25 @@ function Sparkline({ rounds, total, field }) {
 
 const fixed = (v, n) => (v == null ? '–' : v.toFixed(n));
 
-function DriverCard({ code, d, total, field, year, fav }) {
+function DriverCard({ code, d, total, field, year, fav, face }) {
   const photo = PHOTOS[code];
   const offBy = d.avgModelError;
+  const faceSrc = face && imageUrl(face.file);
   return (
     <article className={`dcard tilt${fav ? ' fav' : ''}`} style={{ '--team': d.color }}>
       <div className={`ph${photo ? '' : ' plain'}`}>
         {photo && <img src={imageUrl(photo[0])} alt={photo[1]} loading="lazy" />}
+        {!photo && faceSrc && <img className="bg-face" src={faceSrc} alt="" aria-hidden="true" loading="lazy" />}
         <div className="tags"><span className={`chip${FERRARI.includes(code) ? ' red' : ''}`}>{d.team}</span><span className="chip">{year}</span>{fav && <span className="chip yellow">Your driver</span>}</div>
         <span className="num">{d.number}</span>
       </div>
-      <div className="who"><h3>{d.name}</h3><p className="team">{d.races} races · best finish {d.bestFinish ? `P${d.bestFinish}` : '–'} · {d.notClassified} not classified</p></div>
+      <div className={`who${faceSrc ? ' with-face' : ''}`}>
+        {faceSrc && (
+          <img className="face" src={faceSrc} alt={d.name} loading="lazy" width="112" height="112"
+            title={`Photo: ${face.author}, ${face.license} (Wikimedia Commons, cropped)`} />
+        )}
+        <div><h3>{d.name}</h3><p className="team">{d.races} races · best finish {d.bestFinish ? `P${d.bestFinish}` : '–'} · {d.notClassified} not classified</p></div>
+      </div>
       <div className="dstats">
         <div><b data-count={d.podiums}>{d.podiums}</b><small>Podiums</small></div>
         <div><b>P<span data-count={d.avgFinish} data-dec="2">{fixed(d.avgFinish, 2)}</span></b><small>Avg finish</small></div>
@@ -91,6 +99,8 @@ function DriverPicker({ season, fav }) {
 export default function DriverCards({ season, reduced }) {
   const ref = useRef(null);
   const fav = useFavorite();
+  const [faces, setFaces] = useState({});
+  useEffect(() => { loadDriverPhotos().then(setFaces).catch(() => setFaces({})); }, []);
   // Scale by round number, not race count, so a missing round can't push the line off the card.
   const total = Math.max(...season.races.map((r) => r.round));
   const field = Math.max(20, ...Object.values(season.drivers).flatMap((d) => d.rounds.map((r) => (isClassified(r.finish) ? Number(r.finish) : 0))));
@@ -122,7 +132,7 @@ export default function DriverCards({ season, reduced }) {
       <DriverPicker season={season} fav={fav} />
       <div className={`lens${codes.length > 2 ? ' three' : ''}`}>
         {codes.map((code) => season.drivers[code] && (
-          <DriverCard key={code} code={code} d={season.drivers[code]} total={total} field={field} year={season.season} fav={code === fav} />
+          <DriverCard key={code} code={code} d={season.drivers[code]} total={total} field={field} year={season.season} fav={code === fav} face={faces[code]} />
         ))}
       </div>
     </section>
