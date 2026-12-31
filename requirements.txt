@@ -37,6 +37,4 @@ websockets==13.1
 fastapi
 uvicorn[standard]
 
-# === Desktop replay GUI (legacy, optional) ===
-arcade
-pyglet
+# Desktop replay GUI (legacy, optional): pip install -r requirements-desktop.txt

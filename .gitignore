@@ -61,3 +61,8 @@ data/computed_data/
 
 # === Local Claude Code state ===
 .claude/
+
+# === Playwright ===
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/

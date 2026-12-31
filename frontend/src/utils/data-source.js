@@ -5,10 +5,14 @@
  * (frontend/public/data/{season}/…), so they work with no backend and can be
  * hosted anywhere. Only the telemetry replay talks to the FastAPI backend,
  * at VITE_API_BASE (default http://localhost:8000/api).
+ *
+ * VITE_PUBLIC_BUILD=true marks the hosted (GitHub Pages) build, which has no
+ * backend, so the replay page shows how to run it locally instead.
  */
 
 const BASE = import.meta.env.BASE_URL || '/';
 export const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000/api';
+export const IS_PUBLIC_BUILD = import.meta.env.VITE_PUBLIC_BUILD === 'true';
 
 const cache = new Map();
 

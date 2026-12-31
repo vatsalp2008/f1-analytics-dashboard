@@ -3,7 +3,7 @@ import axios from 'axios';
 import RaceMenu from '../components/RaceMenu';
 import ReplayEngine from '../components/ReplayEngine';
 import { validateEvents, validateTelemetry } from '../utils/api-validation';
-import { API_BASE } from '../utils/data-source';
+import { API_BASE, IS_PUBLIC_BUILD } from '../utils/data-source';
 
 /**
  * The original telemetry replay, inside the new shell. It needs the local
@@ -11,6 +11,29 @@ import { API_BASE } from '../utils/data-source';
  * with an F1 TV login since Oct 2026, so uncached races may not load.
  */
 export default function ReplayPage() {
+  return IS_PUBLIC_BUILD ? <LocalOnly /> : <LiveReplay />;
+}
+
+/** The hosted site has no Python backend, so explain how to run the replay locally. */
+function LocalOnly() {
+  useEffect(() => { document.title = 'Telemetry replay · F1 Analytics'; }, []);
+  return (
+    <main className="replay-shell">
+      <div className="wrap" style={{ padding: 0, width: '100%' }}>
+        <p className="kicker">Telemetry replay</p>
+        <div className="sec-head" style={{ marginBottom: 12 }}><h2>Runs on your own machine</h2></div>
+        <p className="replay-note">
+          The car-by-car replay streams telemetry through the project&apos;s Python backend, which this hosted site doesn&apos;t have.
+          Clone the repo, run <code>npm run install-all</code> then <code>npm run dev</code>, and open the Replay tab.
+          Since October 2026 F1&apos;s timing archive needs an F1 TV login, so only races already in your local cache will load.
+        </p>
+        <p className="replay-note"><a href="https://github.com/vatsalp2008/f1-analytics-dashboard#run-it">Setup instructions on GitHub</a></p>
+      </div>
+    </main>
+  );
+}
+
+function LiveReplay() {
   const [year, setYear] = useState(2025);
   const [events, setEvents] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(null);

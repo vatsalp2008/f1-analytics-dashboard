@@ -1,5 +1,8 @@
 # F1 Analytics: can a model call Ferrari's Sunday?
 
+[![CI](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml)
+· Live site: **https://vatsalp2008.github.io/f1-analytics-dashboard/**
+
 A machine-learning race predictor, replayed against every Grand Prix of the 2025 Formula 1 season,
 wrapped in a Ferrari-themed fan site where you call the podium before the model does.
 
@@ -75,13 +78,25 @@ without an F1 TV login (see above).
 Other entry points: `f1env/bin/python races/08_monaco.py` (one race, live forecast) and
 `f1env/bin/python scripts/run_backtest.py` (backtest table in the terminal).
 
+The legacy desktop replay GUI needs two more packages: `pip install -r requirements-desktop.txt`.
+
 ### Tests and checks
 
 ```bash
-f1env/bin/python -m pytest -q             # scoring, season metrics, exporter summaries
-npm test --prefix frontend                # podium scoring, date formatting
+f1env/bin/python -m pytest -q             # scoring, season metrics, exporter, OpenF1 lap maths, circuit outlines
+npm test --prefix frontend                # podium scoring, formatting, data loading
 npm run lint --prefix frontend
+npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, clicks through it
+                                          # (desktop, phone, reduced motion); locally uses your Google Chrome
 ```
+
+### Continuous integration and deployment
+
+Every pull request and every push to `main` runs [`ci.yml`](.github/workflows/ci.yml): pytest on Python 3.14,
+then lint, unit tests and the Playwright smoke tests against the production build. When `main` passes,
+[`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
+(one-time setup: repo **Settings → Pages → Source: GitHub Actions**). The hosted build has no Python
+backend, so its replay page explains how to run the replay locally instead.
 
 ## Project structure
 
@@ -94,6 +109,8 @@ frontend/src/       pages/ (Landing, RaceFlow, ReplayPage), components/rosso/, s
 frontend/public/    data/2025/*.json (exported), img/ (photos + credits.json)
 backtest_results/   saved backtest runs
 tests/              pytest suite
+frontend/e2e/       Playwright smoke tests
+.github/workflows/  CI and GitHub Pages deploy
 desktop/            legacy Arcade replay GUI
 ```
 
