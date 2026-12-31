@@ -26,8 +26,6 @@ export default function SpeedChart({ frames, currentTime, leaderCode, driverColo
     y: height - ((d.speed - minSpeed) / range) * (height - padding * 2) - padding
   }));
 
-  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-
   // Highlight current position
   const currentIndex = Math.floor((currentTime / (frames[frames.length - 1]?.t || 1)) * (speedData.length - 1));
   const currentPoint = points[currentIndex];

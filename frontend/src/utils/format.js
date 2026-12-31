@@ -16,11 +16,14 @@ export const flagFromCountryCode = (code) => {
 // Returns "" if dateStr is falsy / unparseable.
 export const formatRaceDate = (dateStr) => {
   if (!dateStr) return "";
+  // "2025-03-16" parses as UTC midnight; format it in UTC too, otherwise
+  // anyone west of Greenwich sees the race a day early.
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 };

@@ -1,30 +1,13 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.jsx'
-import ClickSpark from './reactbits/ClickSpark/ClickSpark.jsx'
-import { trackPerformance } from './utils/performance'
-import { initializeTheme } from './utils/theme'
-
-// Initialize theme on app load
-initializeTheme();
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import './index.css';
+import App from './App.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <ClickSpark sparkColor="#e10600" sparkCount={10} sparkRadius={22} sparkSize={11} duration={500} extraScale={1.1}>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <App />
-    </ClickSpark>
+    </BrowserRouter>
   </StrictMode>,
-)
-
-// Initialize performance monitoring
-trackPerformance();
-
-// Register service worker for offline support
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/service-worker.js')
-      .then(reg => console.log('Service Worker registered'))
-      .catch(err => console.warn('Service Worker registration failed:', err));
-  });
-}
+);
