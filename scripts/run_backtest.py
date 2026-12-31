@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from utils.backtest import backtest_year
+from utils.backtest import SCALAR_COLUMNS, aggregate, backtest_year
 
 
 def parse_rounds(s: str) -> list[int]:
@@ -46,33 +46,29 @@ def main() -> None:
     print("\n" + "=" * 78)
     print(f"BACKTEST RESULTS — {args.year}")
     print("=" * 78)
-    print(df.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    print(df[SCALAR_COLUMNS].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
+    agg = aggregate(df)
     print("\n" + "-" * 78)
-    print("AGGREGATE")
+    print("AGGREGATE                    model    grid (finish where you started)")
     print("-" * 78)
-    print(f"  Mean Spearman ρ           : {df['spearman_rho'].mean():+.3f}")
-    print(f"  Mean top-3 hit rate       : {df['top3_hit_rate'].mean():.2f} / 3")
-    print(f"  Mean weighted position err: {df['weighted_position_err'].mean():.2f}")
-    print(f"  Mean MAE on position      : {df['mae_position'].mean():.2f}")
-    print(f"  Races scored              : {len(df)}")
+    print(f"  Mean Spearman ρ           : {agg['mean_spearman_rho']:+.3f}   {agg['baseline_mean_spearman_rho']:+.3f}")
+    print(f"  Mean top-3 hit rate       : {agg['mean_top3_hit_rate']:.2f}     {agg['baseline_mean_top3_hit_rate']:.2f}   (out of 3)")
+    print(f"  Mean weighted position err: {agg['mean_weighted_position_err']:.2f}    {agg['baseline_mean_weighted_position_err']:.2f}")
+    print(f"  Mean MAE on position      : {agg['mean_mae_position']:.2f}     {agg['baseline_mean_mae_position']:.2f}")
+    print(f"  Races where model ρ > grid: {agg['races_model_beats_grid']} of {agg['n_races']}")
 
     out_path = args.out or Path(__file__).resolve().parents[1] / "backtest_results" / f"{args.year}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "year": args.year,
         "races": df.to_dict(orient="records"),
-        "aggregate": {
-            "mean_spearman_rho": float(df["spearman_rho"].mean()),
-            "mean_top3_hit_rate": float(df["top3_hit_rate"].mean()),
-            "mean_weighted_position_err": float(df["weighted_position_err"].mean()),
-            "mean_mae_position": float(df["mae_position"].mean()),
-            "n_races": int(len(df)),
-        },
+        "aggregate": agg,
         "notes": [
             "Weather override used: rain_probability=0, T=22°C, humidity=50%, wind=2m/s",
             "DNF→pos 19, DSQ→pos 20 (mirrors predictor.py extractor)",
             "Spearman ρ on full grid; top-3 hit rate counts overlap between predicted P1-3 and actual P1-3",
+            "baseline_* = the same scores for the qualifying order ('finish where you started')",
         ],
     }
     out_path.write_text(json.dumps(payload, indent=2))

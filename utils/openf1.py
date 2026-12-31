@@ -1,0 +1,145 @@
+"""Minimal OpenF1 client for historical lap data (https://openf1.org).
+
+Why this exists: since 15 Oct 2026 F1's live-timing archive
+(livetiming.formula1.com/static) answers 401 unless the request carries an
+F1 TV subscription token, so FastF1 can no longer download lap timing on an
+empty cache (see theOehrly/Fast-F1#978). Race *results* still load through
+FastF1's Ergast/Jolpica backend; lap times and per-lap positions come from
+OpenF1's free historical API instead.
+
+Responses are cached in data/cache/openf1.sqlite (historical data never
+changes), so each session is downloaded once.
+"""
+from __future__ import annotations
+
+import time
+from collections import defaultdict
+from datetime import datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
+
+import pandas as pd
+import requests_cache
+
+from . import sessions
+
+BASE = "https://api.openf1.org/v1"
+CACHE_PATH = Path(__file__).resolve().parents[1] / "data" / "cache" / "openf1"
+MIN_INTERVAL = 0.4  # seconds between uncached requests (free tier allows ~3/s)
+
+_session: requests_cache.CachedSession | None = None
+
+
+def _http() -> requests_cache.CachedSession:
+    global _session
+    if _session is None:
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _session = requests_cache.CachedSession(str(CACHE_PATH), backend="sqlite", expire_after=-1,
+                                                allowable_codes=(200,))
+        _session.headers["User-Agent"] = "f1-analytics-dashboard/1.0"
+    return _session
+
+
+def get(endpoint: str, **params) -> list[dict]:
+    """GET /v1/{endpoint}; cached forever, throttled after real network calls, retried on 429/5xx."""
+    http = _http()
+    for attempt in range(5):
+        resp = http.get(f"{BASE}/{endpoint}", params=params, timeout=30)
+        if not getattr(resp, "from_cache", False):
+            time.sleep(MIN_INTERVAL)
+        if resp.status_code == 200:
+            return resp.json()
+        if resp.status_code == 404:
+            return []
+        if resp.status_code in (429, 500, 502, 503, 504):
+            time.sleep(2 ** attempt)
+            continue
+        resp.raise_for_status()
+    raise RuntimeError(f"OpenF1 {endpoint} {params} failed after retries")
+
+
+@lru_cache(maxsize=None)
+def race_session_key(year: int, event_name: str) -> int | None:
+    """OpenF1 session_key of a Grand Prix race, matched on the race date FastF1 reports."""
+    race_day = sessions.race_day(year, event_name)
+    for s in get("sessions", year=year, session_name="Race"):
+        if str(s.get("date_start", ""))[:10] == race_day:
+            return int(s["session_key"])
+    return None
+
+
+@lru_cache(maxsize=None)
+def acronyms(session_key: int) -> dict[int, str]:
+    return {int(d["driver_number"]): d["name_acronym"] for d in get("drivers", session_key=session_key)
+            if d.get("name_acronym")}
+
+
+@lru_cache(maxsize=None)
+def driver_info(session_key: int) -> dict[str, dict]:
+    """{acronym: {'color': '#rrggbb' or None, 'team': ..., 'name': ...}} for one session."""
+    out = {}
+    for d in get("drivers", session_key=session_key):
+        code = d.get("name_acronym")
+        if not code:
+            continue
+        colour = str(d.get("team_colour") or "").strip().lstrip("#")
+        out[code] = {"color": f"#{colour}" if len(colour) == 6 else None,
+                     "team": d.get("team_name"), "name": d.get("full_name")}
+    return out
+
+
+def laps(session_key: int) -> pd.DataFrame:
+    """One row per lap: Driver (acronym), lap_number, lap_duration (s), date_start."""
+    rows = get("laps", session_key=session_key)
+    if not rows:
+        return pd.DataFrame(columns=["Driver", "lap_number", "lap_duration", "date_start"])
+    df = pd.DataFrame(rows)
+    df["Driver"] = df["driver_number"].map(acronyms(session_key))
+    return df[["Driver", "lap_number", "lap_duration", "date_start"]].dropna(subset=["Driver"])
+
+
+def mean_lap_times(session_key: int, outlier_factor: float = 1.5) -> pd.Series:
+    """Average race lap time per driver, ignoring laps > outlier_factor x the race median.
+
+    OpenF1 reports red-flag and other interrupted laps at their full wall-clock
+    length (e.g. 1714 s at Suzuka 2024); FastF1 left those laps blank, so they
+    are dropped here to keep the target comparable.
+    """
+    df = laps(session_key).dropna(subset=["lap_duration"])
+    if df.empty:
+        return pd.Series(dtype=float)
+    limit = df["lap_duration"].median() * outlier_factor
+    return df[df["lap_duration"] <= limit].groupby("Driver")["lap_duration"].mean()
+
+
+def lap_positions(session_key: int) -> dict:
+    """Running order at the end of every lap: {'total': n, 'positions': {code: [pos or None, ...]}}.
+
+    A lap ends when the driver's next lap starts (or start + duration for the
+    final lap); ranking everyone's lap-n end time gives the order on lap n.
+    """
+    df = laps(session_key)
+    if df.empty:
+        return {"total": 0, "positions": {}}
+    starts: dict[str, dict[int, datetime]] = defaultdict(dict)
+    durations: dict[str, dict[int, float]] = defaultdict(dict)
+    for row in df.itertuples():
+        if isinstance(row.date_start, str) and row.date_start:
+            starts[row.Driver][int(row.lap_number)] = datetime.fromisoformat(row.date_start)
+        if pd.notna(row.lap_duration):
+            durations[row.Driver][int(row.lap_number)] = float(row.lap_duration)
+    ends: dict[int, dict[str, datetime]] = defaultdict(dict)
+    for drv in set(starts) | set(durations):
+        for n in set(starts[drv]) | set(durations[drv]):
+            if n + 1 in starts[drv]:
+                ends[n][drv] = starts[drv][n + 1]
+            elif n in starts[drv] and n in durations[drv]:
+                ends[n][drv] = starts[drv][n] + timedelta(seconds=durations[drv][n])
+    if not ends:
+        return {"total": 0, "positions": {}}
+    total = max(ends)
+    positions = {drv: [None] * total for drv in starts | durations}
+    for n in range(1, total + 1):
+        for i, (drv, _) in enumerate(sorted(ends.get(n, {}).items(), key=lambda kv: kv[1])):
+            positions[drv][n - 1] = i + 1
+    return {"total": total, "positions": positions}

@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import contextlib
 import io
+import time
 from typing import Iterable, Optional
 
-import fastf1
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+from . import sessions
 from .predictor import _enable_fastf1_cache, run_prediction
 from .race_registry import REGISTRY, get_config
 
@@ -40,10 +41,9 @@ def fetch_actual_result(year: int, round_number: int) -> dict[str, int]:
     DNF → 19, DSQ → 20. Raises if the session isn't available.
     """
     _enable_fastf1_cache()
-    session = fastf1.get_session(year, round_number, "R")
-    session.load()
+    _, race = sessions.results(year, round_number, "R")
     result: dict[str, int] = {}
-    for _, driver in session.results.iterrows():
+    for _, driver in race.iterrows():
         if pd.isna(driver.get("Abbreviation")):
             continue
         pos = driver.get("Position")
@@ -101,6 +101,32 @@ def score(predicted_df: pd.DataFrame, actual: dict[str, int]) -> dict[str, float
     }
 
 
+SCALAR_COLUMNS = ["round", "race", "model", "spearman_rho", "top3_hit_rate",
+                  "weighted_position_err", "mae_position", "n_drivers",
+                  "baseline_spearman_rho", "baseline_top3_hit_rate",
+                  "baseline_weighted_position_err", "baseline_mae_position"]
+
+
+def aggregate(df: pd.DataFrame) -> dict[str, float]:
+    """Season-level means for the model and the qualifying-order baseline."""
+    out = {
+        "mean_spearman_rho": float(df["spearman_rho"].mean()),
+        "mean_top3_hit_rate": float(df["top3_hit_rate"].mean()),
+        "mean_weighted_position_err": float(df["weighted_position_err"].mean()),
+        "mean_mae_position": float(df["mae_position"].mean()),
+        "n_races": int(len(df)),
+    }
+    if "baseline_spearman_rho" in df:
+        out.update({
+            "baseline_mean_spearman_rho": float(df["baseline_spearman_rho"].mean()),
+            "baseline_mean_top3_hit_rate": float(df["baseline_top3_hit_rate"].mean()),
+            "baseline_mean_weighted_position_err": float(df["baseline_weighted_position_err"].mean()),
+            "baseline_mean_mae_position": float(df["baseline_mae_position"].mean()),
+            "races_model_beats_grid": int((df["spearman_rho"] > df["baseline_spearman_rho"]).sum()),
+        })
+    return out
+
+
 def _race_was_run(year: int, round_number: int) -> bool:
     """True if the round's race session has finishing positions available."""
     try:
@@ -115,6 +141,7 @@ def backtest_year(
     rounds: Optional[Iterable[int]] = None,
     quiet: bool = True,
     model_override: Optional[str] = None,
+    predictions: Optional[dict] = None,
 ) -> pd.DataFrame:
     """Backtest all completed rounds of `year`.
 
@@ -127,6 +154,12 @@ def backtest_year(
     `model_override` (None | "gbm" | "xgboost") forces every race to use the
     same model regardless of its `RaceConfig.model_type`. Used by the
     --sweep-models CLI flag to compare model choices head-to-head.
+
+    `predictions`, if given, is filled with {round: predicted DataFrame} so a
+    caller (the site exporter) can reuse the predictions without re-running.
+
+    Each race is also scored against a "finish where you started" baseline
+    (the qualifying order), so the model can be compared with the obvious guess.
     """
     if year != 2025:
         # The registry only knows 2025 configs right now. Easy to extend later.
@@ -152,32 +185,52 @@ def backtest_year(
 
         active_model = model_override or config.model_type
         print(f"[backtest] R{r:>2} {config.fastf1_name} — running prediction (model={active_model})...")
-        sink = io.StringIO() if quiet else None
-        cm = contextlib.redirect_stdout(sink) if quiet else contextlib.nullcontext()
-        with cm:
-            try:
-                predicted_df = run_prediction(
-                    config,
-                    weather_override=BACKTEST_WEATHER,
-                    model_override=model_override,
-                )
-            except Exception as exc:
-                predicted_df = None
-                err = str(exc)[:80]
+        # Upstream APIs throttle bursts (Jolpica allows ~4 requests/s), which
+        # occasionally makes a session load fail; retry before giving up.
+        predicted_df, err, log = None, "", ""
+        for attempt, pause in enumerate((0, 5, 20)):
+            if pause:
+                print(f"  ↻ retrying in {pause}s (attempt {attempt + 1}/3)")
+                time.sleep(pause)
+            sink = io.StringIO()
+            cm = contextlib.redirect_stdout(sink) if quiet else contextlib.nullcontext()
+            err = ""
+            with cm:
+                try:
+                    predicted_df = run_prediction(
+                        config,
+                        weather_override=BACKTEST_WEATHER,
+                        model_override=model_override,
+                    )
+                except Exception as exc:
+                    predicted_df = None
+                    err = str(exc)[:80]
+            log = sink.getvalue()
+            if predicted_df is not None:
+                break
         if predicted_df is None:
-            print(f"  ⚠️ Prediction failed")
+            reason = err or next((ln.strip() for ln in reversed(log.splitlines()) if "⚠️" in ln), "")
+            print(f"  ⚠️ Prediction failed{': ' + reason if reason else ''}")
             continue
 
         metrics = score(predicted_df, actual)
+        grid_df = predicted_df.sort_values("QualifyingPosition", kind="stable")
+        baseline = score(grid_df, actual)
+        metrics.update({f"baseline_{k}": v for k, v in baseline.items() if k != "n_drivers"})
         metrics.update({
             "round": r,
             "race": config.race_name,
             "model": active_model,
+            "predicted_order": predicted_df["Driver"].tolist(),
+            "grid_order": grid_df["Driver"].tolist(),
+            "actual": actual,
         })
         rows.append(metrics)
+        if predictions is not None:
+            predictions[r] = predicted_df
         print(
-            f"  ρ={metrics['spearman_rho']:+.2f}  "
-            f"top3={int(metrics['top3_hit_rate'])}/3  "
+            f"  ρ={metrics['spearman_rho']:+.2f} (grid {baseline['spearman_rho']:+.2f})  "
+            f"top3={int(metrics['top3_hit_rate'])}/3 (grid {int(baseline['top3_hit_rate'])}/3)  "
             f"wpe={metrics['weighted_position_err']:.2f}  "
             f"mae={metrics['mae_position']:.2f}"
         )
@@ -186,4 +239,7 @@ def backtest_year(
     if df.empty:
         return df
     return df[["round", "race", "model", "spearman_rho", "top3_hit_rate",
-               "weighted_position_err", "mae_position", "n_drivers"]]
+               "weighted_position_err", "mae_position", "n_drivers",
+               "baseline_spearman_rho", "baseline_top3_hit_rate",
+               "baseline_weighted_position_err", "baseline_mae_position",
+               "predicted_order", "grid_order", "actual"]]

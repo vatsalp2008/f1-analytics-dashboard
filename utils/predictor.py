@@ -11,12 +11,18 @@ from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error
 from sklearn.model_selection import train_test_split
 
+from . import openf1, sessions
+from .sessions import RESULTS_ONLY  # noqa: F401  (re-exported for callers)
 from .weather import fetch_race_day_weather
 from .season_metrics import TRACK_SPECIALISTS, calculate_consistency_and_reliability
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = PROJECT_ROOT / "data" / "cache" / "f1_cache"
+
+# The model only needs classified results; sessions.RESULTS_ONLY skips laps,
+# car telemetry (~100+ MB per race), weather and messages.
+LAPS_ONLY = dict(laps=True, telemetry=False, weather=False, messages=False)
 
 POINTS = {1: 25, 2: 18, 3: 15, 4: 12, 5: 10, 6: 8, 7: 6, 8: 4, 9: 2, 10: 1}
 SPRINT_POINTS = {1: 8, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1}
@@ -53,7 +59,8 @@ def _enable_fastf1_cache():
 def fetch_completed_races(up_to_round: int) -> dict:
     """Fetch 2025 races from round 1 to (up_to_round - 1).
 
-    Always fetches fresh from FastF1 — relies on FastF1's own SQLite cache for speed.
+    Results come from FastF1 (Ergast/Jolpica backend), loaded once per process
+    via utils.sessions to stay under FastF1's 500-requests-per-hour limit.
     """
     if up_to_round <= 1:
         # Round 1: nothing to fetch
@@ -65,11 +72,10 @@ def fetch_completed_races(up_to_round: int) -> dict:
 
     for race_num in range(1, up_to_round):
         try:
-            session = fastf1.get_session(2025, race_num, "R")
-            session.load()
-            race_name = session.event.EventName.replace(" Grand Prix", "")
+            event, race_results = sessions.results(2025, race_num, "R")
+            race_name = event.EventName.replace(" Grand Prix", "")
             results = {}
-            for _, driver in session.results.iterrows():
+            for _, driver in race_results.iterrows():
                 if pd.isna(driver.get("Abbreviation")):
                     continue
                 pos = driver.get("Position")
@@ -80,10 +86,9 @@ def fetch_completed_races(up_to_round: int) -> dict:
             print(f"  ✅ R{race_num}: {race_name}")
 
             try:
-                sprint = fastf1.get_session(2025, race_num, "Sprint")
-                sprint.load()
+                _, sprint_results_df = sessions.results(2025, race_num, "Sprint")
                 s_results = {}
-                for _, d in sprint.results.iterrows():
+                for _, d in sprint_results_df.iterrows():
                     if pd.notna(d.get("Abbreviation")) and pd.notna(d.get("Position")):
                         s_results[d["Abbreviation"]] = int(d["Position"])
                 if s_results:
@@ -113,10 +118,9 @@ def fetch_completed_races(up_to_round: int) -> dict:
 def fetch_qualifying(config: RaceConfig) -> Optional[pd.DataFrame]:
     """Pull actual qualifying via FastF1. Returns None if unavailable."""
     try:
-        session = fastf1.get_session(2025, config.round_number, "Q")
-        session.load()
+        _, quali = sessions.results(2025, config.round_number, "Q")
         rows = []
-        for _, r in session.results.iterrows():
+        for _, r in quali.iterrows():
             if pd.isna(r.get("Abbreviation")):
                 continue
             t = None
@@ -146,10 +150,9 @@ def fetch_sprint_for_round(config: RaceConfig) -> dict:
     if not config.has_sprint:
         return {}
     try:
-        sprint = fastf1.get_session(2025, config.round_number, "Sprint")
-        sprint.load()
+        _, sprint = sessions.results(2025, config.round_number, "Sprint")
         results = {}
-        for _, d in sprint.results.iterrows():
+        for _, d in sprint.iterrows():
             if pd.notna(d.get("Abbreviation")) and pd.notna(d.get("Position")):
                 results[d["Abbreviation"]] = int(d["Position"])
         return results
@@ -161,10 +164,20 @@ def fetch_historical_lap_times(config: RaceConfig) -> Optional[pd.Series]:
     """Average lap times per driver from a previous-year race at this circuit.
 
     Used as the regression target when training the per-race model.
+    Lap data comes from OpenF1 (F1's own timing archive now needs an F1 TV
+    login, see utils/openf1.py); FastF1 is the fallback for warm caches.
     """
     try:
+        key = openf1.race_session_key(config.historical_year, config.fastf1_name)
+        if key is not None:
+            means = openf1.mean_lap_times(key)
+            if not means.empty:
+                return means
+    except Exception as exc:
+        print(f"  ⚠️ OpenF1 {config.historical_year} lap fetch failed: {str(exc)[:60]}")
+    try:
         session = fastf1.get_session(config.historical_year, config.fastf1_name, "R")
-        session.load()
+        session.load(**LAPS_ONLY)
         laps = session.laps[["Driver", "LapTime"]].copy().dropna()
         if laps.empty:
             return None
@@ -308,6 +321,14 @@ def run_prediction(
     qualifying["Humidity"] = weather["humidity"] / 100
     qualifying["WindSpeed"] = weather["wind_speed"] / 10
     qualifying["StartingPositionAdvantage"] = 1 / (qualifying["QualifyingPosition"] ** 0.5)
+
+    # Some sessions have no published lap times at all (e.g. Jolpica's 2025 Miami
+    # qualifying). An all-NaN column would be dropped by the imputer and break
+    # the feature list, so stand in a proxy that preserves the grid order —
+    # tree models only use the ordering, not the absolute seconds.
+    if qualifying["QualifyingTime"].isna().all():
+        print("  ⚠️ No qualifying lap times published; using grid order as a stand-in")
+        qualifying["QualifyingTime"] = 90.0 + (qualifying["QualifyingPosition"] - 1) * 0.15
 
     feature_columns = [
         "QualifyingTime", "QualifyingPosition",
