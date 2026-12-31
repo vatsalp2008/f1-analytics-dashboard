@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from .predictor import CACHE_DIR as FASTF1_CACHE_DIR, _enable_fastf1_cache
-from .race_registry import REGISTRY
+from .circuits import config_for, season_rounds
 
 
 SPECIALISTS_CACHE = FASTF1_CACHE_DIR.parent / "track_specialists.pkl"
@@ -95,8 +95,8 @@ def build_all(years: tuple[int, ...] = (2023, 2024)) -> dict[str, dict[str, floa
     """Iterate the 2025 calendar via the registry, compute every circuit."""
     _enable_fastf1_cache()
     result: dict[str, dict[str, float]] = {}
-    for r in sorted(REGISTRY.keys()):
-        config = REGISTRY[r]
+    for r in season_rounds(2025):
+        config = config_for(2025, r)
         print(f"[track_specialists] {config.fastf1_name} ({years[0]}–{years[-1]})...")
         result[config.fastf1_name] = compute_for_event(config.fastf1_name, years)
         n = len(result[config.fastf1_name])

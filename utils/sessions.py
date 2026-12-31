@@ -25,6 +25,20 @@ def schedule(year: int):
     return fastf1.get_event_schedule(year, include_testing=False)
 
 
+@lru_cache(maxsize=None)
+def race_calendar(year: int) -> pd.DataFrame:
+    """Jolpica (Ergast) calendar: round, raceName, circuitId, lat, long, locality, raceDate, sprintDate.
+
+    circuitId is stable across seasons ("monaco", "catalunya", "madring"), which
+    FastF1's Location strings are not ("Monaco" in 2025, "Monte Carlo" in 2026).
+    Empty before a season's calendar is published.
+    """
+    from fastf1.ergast import Ergast
+
+    df = Ergast().get_race_schedule(year)
+    return pd.DataFrame(df) if df is not None else pd.DataFrame()
+
+
 def event(year: int, round_or_name):
     """A FastF1 Event by round number or (fuzzy) event name, without refetching the calendar."""
     sched = schedule(year)
