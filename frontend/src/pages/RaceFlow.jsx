@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, MotionConfig, Reorder } from 'motion/react';
 import CircuitOutline from '../components/rosso/CircuitOutline';
-import Footer from '../components/rosso/Footer';
 import { ArrowRight, ChevronLeft, ChevronRight, Close } from '../components/rosso/Icons';
 import { imageUrl, loadRace, loadSeason } from '../utils/data-source';
 import { countUp, gsap, readStore, useGSAP, useReducedMotion, writeStore } from '../utils/motion';
 import { actualTop3, pickOutcome, podiumBreakdown, podiumScore } from '../utils/podium-score';
-import { useFavorite } from '../utils/favorite';
-import { useSeasonIndex } from '../utils/seasons';
-import { FERRARI, finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers, seasonPath } from '../utils/race-format';
+import { useChoice } from '../utils/choice';
+import { FERRARI, finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers } from '../utils/race-format';
+import OldPage from './OldPage';
 
 const MotionLi = motion.li;
 const MotionDiv = motion.div;
@@ -211,7 +210,7 @@ function ScoreStep({ race, info, pick, fav, reduced }) {
 /** Remount per race so every piece of page state starts fresh. */
 export default function RaceFlowRoute() {
   const { season, round } = useParams();
-  return <RaceFlow key={`${season}-${round}`} season={Number(season)} round={Number(round)} />;
+  return <OldPage><main><RaceFlow key={`${season}-${round}`} season={Number(season)} round={Number(round)} /></main></OldPage>;
 }
 
 function RaceFlow({ season, round }) {
@@ -223,8 +222,8 @@ function RaceFlow({ season, round }) {
   const storeKey = `rosso-pick-${season}-${round}`;
   const [pick, setPickState] = useState(() => readStore(storeKey, []));
   const headRef = useRef(null);
-  const fav = useFavorite();
-  const index = useSeasonIndex();
+  const fav = useChoice()?.driver;
+  const navigate = useNavigate();
 
   useEffect(() => {
     loadRace(season, round).then(setRace).catch((e) => setError(e.message));
@@ -265,7 +264,7 @@ function RaceFlow({ season, round }) {
     t.fromTo('.race-head .outline-path', { strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.8, ease: 'power2.inOut' }, 0.2);
   }, { scope: headRef, dependencies: [race, reduced] });
 
-  if (error) return <p className="status-msg">Couldn&apos;t load round {round} ({error}).</p>;
+  if (error) return <p className="status-msg">This race couldn’t be loaded. It may not exist, or the connection dropped.</p>;
   if (!race) return <p className="status-msg" aria-live="polite">Loading round {round}…</p>;
 
   // Races with a page: completed or with a published prediction.
@@ -302,7 +301,11 @@ function RaceFlow({ season, round }) {
             <div className="race-switch">
               {prev ? <Link className="round" to={`/race/${season}/${prev}`} aria-label="Previous race"><ChevronLeft /></Link> : <span className="round" aria-hidden="true" style={{ opacity: 0.3 }}><ChevronLeft /></span>}
               {next ? <Link className="round" to={`/race/${season}/${next}`} aria-label="Next race"><ChevronRight /></Link> : <span className="round" aria-hidden="true" style={{ opacity: 0.3 }}><ChevronRight /></span>}
-              <span>Race {round} of {seasonData?.races?.length || '…'} · <Link to={{ pathname: seasonPath(season, index?.default), hash: '#season' }} style={{ textDecoration: 'underline' }}>all races</Link></span>
+              {seasonData && (
+                <select className="race-list" aria-label={`Race in ${season}`} value={round} onChange={(e) => navigate(`/race/${season}/${e.target.value}`)}>
+                  {seasonData.races.filter((r) => rounds.includes(r.round)).map((r) => <option key={r.round} value={r.round}>{r.round}. {r.name}</option>)}
+                </select>
+              )}
             </div>
           </div>
           <div className="circ"><CircuitOutline circuit={race.circuit} label={`${race.circuit?.name || race.locality} layout`} /></div>
@@ -321,10 +324,10 @@ function RaceFlow({ season, round }) {
         </ol>
       </nav>
 
-      <section className="stage wrap">
-        <div className="stage-head">
+      <section className="act wrap">
+        <div className="act-head">
           <div><p className="kicker">Step {step + 1} of {STEPS.length}</p><h2>{stepCopy[step][0]}</h2><p>{stepCopy[step][1]}</p></div>
-          <div className="stage-nav">
+          <div className="act-nav">
             <button type="button" className="btn btn-glass btn-sm" onClick={() => go(step - 1)} disabled={step === 0}><ChevronLeft /> Back</button>
             {step < STEPS.length - 1 && !(upcoming && step === 2) ? (
               <button type="button" className="btn btn-red btn-sm" onClick={() => go(step + 1)} disabled={!canAdvance(step + 1)}>
@@ -346,7 +349,6 @@ function RaceFlow({ season, round }) {
           </MotionDiv>
         </AnimatePresence>
       </section>
-      <Footer />
     </MotionConfig>
   );
 }

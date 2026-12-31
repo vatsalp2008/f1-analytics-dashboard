@@ -5,7 +5,7 @@ Each portrait is the lead image of the driver's Wikipedia article (Wikipedia
 links from the Jolpica API), unless OVERRIDES names a better Commons file. Only
 freely licensed files are used (CC BY / CC BY-SA / CC0 / public domain).
 
-Writes, under frontend/public/img/drivers/, with credits.json for the footer:
+Writes, under frontend/public/img/drivers/, with credits.json for the credits page:
 
   {CODE}.webp        a square around the face, for driver cards
   {CODE}-bust.webp   head and shoulders cut out of the background, 720x900, for

@@ -100,6 +100,26 @@ def test_results_add_up_to_the_official_standings(season):
     assert {t["team"]: t["points"] for t in table["teams"]} == {t["team"]: teams[t["team"]] for t in table["teams"]}
 
 
+@pytest.mark.parametrize("season", SEASONS)
+def test_season_file_adds_up_to_the_official_standings(season):
+    """The title calculator counts from season.json alone."""
+    data, table = read(str(season), "season.json"), read(str(season), "standings.json")
+    points = Counter({code: sum(r["points"] for r in d["rounds"]) for code, d in data["drivers"].items()})
+    for scored in data["sprints"].values():
+        points.update(scored)
+    assert {code: n for code, n in points.items() if n} == {d["code"]: d["points"] for d in table["drivers"] if d["points"]}
+
+
+def test_every_circuit_can_be_drawn():
+    circuits = read("circuits.json")
+    raced = {r["circuitId"] for season in SEASONS for r in read(str(season), "season.json")["races"]}
+    coming = {e["circuitId"] for e in read("calendar.json")["events"]}
+    assert raced | coming <= set(circuits)
+    for circuit in circuits.values():
+        assert circuit["d"].startswith("M") and circuit["name"] and circuit["short"] and circuit["country"]
+        assert -90 < circuit["lat"] < 90 and -180 < circuit["lon"] < 180
+
+
 @pytest.mark.parametrize("season, rnd", RACES)
 def test_every_race_has_qualifying_stats(season, rnd):
     race = read(str(season), "races", f"R{rnd:02d}.json")

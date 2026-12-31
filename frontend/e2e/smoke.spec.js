@@ -1,69 +1,196 @@
 import { expect, test } from '@playwright/test';
 
+const story = (n, title, text = '') => ({ title, text, link: `https://example.com/${n}`, date: '2026-12-29T08:59:30.000Z' });
+const NEWS = {
+  bbc: { stories: [story(1, 'First in the BBC’s order', 'And what it says'), story(2, 'Second in the BBC’s order'), story(3, 'Third in the BBC’s order')] },
+  guardian: null,
+};
 const reducedMotion = () => test.info().project.name === 'reduced-motion';
 
-// Fail any test that throws in the page.
+// Fail any test that throws in the page, and never ask the real news sites.
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (err) => { throw err; });
+  await page.route('**/api/news', (route) => route.fulfill({ json: NEWS }));
 });
 
-async function skipIntroForThisSession(page) {
-  await page.addInitScript(() => window.sessionStorage.setItem('rosso-intro-seen', '1'));
-}
+const choose = (page, team, driver) => page.addInitScript((choice) => {
+  if (!window.localStorage.getItem('garage-choice')) window.localStorage.setItem('garage-choice', choice);
+}, JSON.stringify({ team, driver }));
 
-// Scroll-revealed sections only appear once they're well inside the viewport.
-async function bringIntoView(locator) {
-  await locator.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-}
+const garage = (page, name) => page.getByRole('heading', { level: 1, name });
+const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
 
 async function expectNoHorizontalOverflow(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test('lights-out intro plays once and can be skipped', async ({ page }) => {
-  await page.goto('./');
-  await expect(page.locator('.hero h1')).toContainText('Sunday');
-  const skip = page.getByRole('button', { name: 'Skip intro' });
-  if (reducedMotion()) {
-    await expect(skip).toHaveCount(0);
-    return;
+/** Buttons drawn over something else in their tile, and anything that runs out of its tile. */
+const clashes = (page) => page.evaluate(() => {
+  const found = [];
+  for (const tile of document.querySelectorAll('.tile, .watch')) {
+    const edge = tile.getBoundingClientRect();
+    const parts = [...tile.querySelectorAll('h2, p, li, button, .count > div, .podium')]
+      .filter((e) => e.offsetParent && !e.closest('.scroller, [aria-hidden="true"]:not(.podium)'))
+      .map((e) => ({ e, name: `${tile.className} "${e.textContent.slice(0, 30)}"`, box: e.getBoundingClientRect() }));
+    for (const { name, box } of parts) {
+      if (box.left < edge.left - 1 || box.right > edge.right + 1 || box.top < edge.top - 1 || box.bottom > edge.bottom + 1) found.push(`${name} runs out`);
+    }
+    for (const a of parts.filter((x) => x.e.tagName === 'BUTTON')) {
+      for (const b of parts) {
+        const [w, h] = [Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left), Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)];
+        if (a.e !== b.e && w > 2 && h > 2) found.push(`${a.name} covers ${b.name}`);
+      }
+    }
   }
-  await skip.click();
-  await expect(skip).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator('.hero h1')).toBeVisible();
-  await expect(skip).toHaveCount(0);
+  return found;
 });
 
-test('landing page shows the season, the all-races table and the Ferrari drivers', async ({ page }) => {
-  await skipIntroForThisSession(page);
+test('a first visit: pick a team, then a driver, then it’s their garage', async ({ page }) => {
   await page.goto('./');
-  await expect(page.getByRole('link', { name: /Make your Ferrari call/ })).toBeVisible();
-  const rows = page.locator('#races tbody tr');
-  await bringIntoView(rows.first());
-  await expect(rows.first()).toBeVisible();
-  expect(await rows.count()).toBeGreaterThanOrEqual(20);
-  await expect(page.locator('#drivers')).toContainText('Leclerc');
-  await expect(page.locator('#drivers')).toContainText('Hamilton');
-  // Every card shows the driver's face (cards stack on phones and fade in as they scroll into view).
-  for (const name of ['Charles Leclerc', 'Lewis Hamilton']) {
-    const face = page.locator(`#drivers img.face[alt="${name}"]`);
-    await bringIntoView(face);
-    await expect(face).toBeVisible();
-    await expect.poll(() => face.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await expect(garage(page, 'Pick your team')).toBeVisible();
+  await expect(page).toHaveURL(/\/start$/);
+  const lanes = page.locator('.lane');
+  await expect(lanes).toHaveCount(11);
+  await expect(lanes.first()).toHaveAttribute('aria-label', /Mercedes, 1st in 2026/);
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole('link', { name: /^Red Bull/ }).click();
+  await expect(page).toHaveURL(/\/start\/redbull$/);
+  await expect(garage(page, 'Who are you following?')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'Max Verstappen' }).click();
+
+  await expect(garage(page, 'Verstappen’s garage: Red Bull')).toBeAttached();
+  await expect(page).toHaveURL(/f1-analytics-dashboard\/$/);
+  await expect(page).toHaveTitle(/Verstappen’s garage/);
+  await expect(page.locator('.stage .car img.real:visible')).toHaveAttribute('alt', /Red Bull’s 2026 car, number 3/);
+  await expect(page.locator('.driver-tile')).toContainText('2nd in 2026');
+
+  await page.reload(); // and it's remembered
+  await expect(garage(page, 'Verstappen’s garage: Red Bull')).toBeAttached();
+});
+
+test('any driver can go with any team', async ({ page }) => {
+  await page.goto('start/williams');
+  await page.getByRole('button', { name: 'Someone else' }).click();
+  const everyone = page.getByRole('dialog', { name: 'Everyone on the 2026 grid' });
+  await expect(everyone.getByRole('button')).toHaveCount(22);
+  await everyone.getByRole('button', { name: 'Hamilton' }).click();
+  await expect(garage(page, 'Hamilton’s garage: Williams')).toBeAttached();
+  await expect(page.locator('.driver-tile')).toContainText('Lewis Hamilton');
+});
+
+test('changing team changes the whole site’s colours', async ({ page }) => {
+  await choose(page, 'ferrari', 'LEC');
+  await page.goto('./');
+  await expect(garage(page, 'Leclerc’s garage: Ferrari')).toBeAttached();
+  const before = await colour(page);
+  await page.getByRole('link', { name: 'Leclerc, Ferrari. Change team or driver' }).click();
+  await expect(page.getByRole('link', { name: 'Keep Ferrari and Leclerc' })).toBeVisible();
+  await page.getByRole('link', { name: /^Mercedes/ }).click();
+  await page.getByRole('button', { name: 'Andrea Kimi Antonelli' }).click();
+  await expect(garage(page, 'Antonelli’s garage: Mercedes')).toBeAttached();
+  expect(await colour(page)).not.toBe(before);
+});
+
+test('the big screen shows a race: play, pause, jump, change race', async ({ page }) => {
+  await choose(page, 'ferrari', 'LEC');
+  await page.goto('./');
+  const screen = page.getByRole('region', { name: 'Watch a race' });
+  await expect(screen.locator('canvas')).toBeVisible();
+  await expect(screen.getByRole('list', { name: 'Running order' })).toContainText('LEC');
+  // With less motion asked for, it waits to be started
+  await screen.getByRole('button', { name: reducedMotion() ? 'Play' : 'Pause' }).click();
+  await expect(screen.getByRole('button', { name: reducedMotion() ? 'Pause' : 'Play' })).toBeVisible();
+  if (reducedMotion()) await screen.getByRole('button', { name: 'Pause' }).click();
+
+  await screen.getByRole('slider', { name: 'Race time' }).fill('3000');
+  await expect(screen.locator('.lap')).toHaveText(/^Lap (?!1 )\d+ of \d+/);
+  const races = screen.getByRole('combobox', { name: 'Race to watch' });
+  expect(await races.locator('option').count()).toBeGreaterThanOrEqual(47);
+  await races.selectOption('2025/8');
+  await expect(races.locator('option:checked')).toHaveText('Monaco Grand Prix 2025');
+  await expect(screen.locator('.lap')).toContainText(reducedMotion() ? 'Lights out in a moment' : /Lights out in a moment|Lap 1 of 78/);
+});
+
+test('a best moment plays on the big screen, with the camera on the driver', async ({ page }) => {
+  await choose(page, 'ferrari', 'LEC');
+  await page.goto('./');
+  const moment = page.locator('.moments-tile').getByRole('button').first();
+  const [, race, lap] = (await moment.locator('small').textContent()).match(/^(.+), lap (\d+)$/);
+  await moment.click();
+  const screen = page.getByRole('region', { name: 'Watch a race' });
+  await expect(screen.getByRole('button', { name: 'Follow Leclerc' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(screen.locator('option:checked')).toHaveText(race);
+  await expect(screen.locator('.lap')).toContainText(new RegExp(`Lap (${lap}|${Number(lap) - 1}) of`));
+  await expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(screen).toBeInViewport();
+});
+
+test('play: the calculator recounts the title and the daily circuit remembers your answer', async ({ page }) => {
+  await choose(page, 'haas', 'OCO');
+  await page.goto('./');
+  const title = page.locator('.calc-tile');
+  await title.getByRole('button', { name: 'Official' }).click();
+  await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toContainText('442');
+  await title.getByRole('button', { name: 'No sprints' }).click();
+  await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toContainText('411');
+  await expect(title.locator('li.mine')).toContainText('OCO');
+
+  const daily = page.locator('.daily-tile');
+  await expect(daily.getByRole('status')).toHaveText('Where is this?');
+  await daily.getByRole('button').first().click();
+  await expect(daily.getByRole('status')).toHaveText(/^(Right: |It’s )/);
+  const verdict = await daily.getByRole('status').textContent();
+  await page.reload();
+  await expect(daily.getByRole('status')).toHaveText(verdict);
+});
+
+test('news: the BBC whole and in order, the Guardian about your team, or a way to read it elsewhere', async ({ page }) => {
+  await choose(page, 'ferrari', 'LEC');
+  await page.goto('./');
+  const news = page.locator('.news-tile');
+  await expect(news.getByRole('link')).toHaveText(NEWS.bbc.stories.map((s) => new RegExp(`^${s.title}`)));
+  await expect(news).toContainText('From BBC Sport');
+
+  const guardian = { stories: [story(4, 'McLaren hire a chef'), story(5, 'Ferrari paint it blue')] };
+  await page.route('**/api/news', (route) => route.fulfill({ json: { bbc: null, guardian } }));
+  await page.reload();
+  await expect(news.getByRole('link')).toHaveText(['Ferrari paint it blue']);
+  await expect(news).toContainText('from the Guardian');
+
+  await page.route('**/api/news', (route) => route.fulfill({ status: 502, json: { bbc: null, guardian: null } }));
+  await page.reload();
+  await expect(news.getByRole('link', { name: 'Read it on BBC Sport' })).toBeVisible();
+});
+
+test('the dashboard fits, on every size of screen', async ({ page }) => {
+  await choose(page, 'astonmartin', 'ALO');
+  await page.goto('./');
+  await expect(page.locator('.next-tile')).toContainText(/Grand Prix|season is over/);
+  await expect(page.locator('.podium-tile .times li')).toHaveCount(5);
+  await expect(page.locator('.watch .order li').first()).toBeVisible();
+  const own = page.viewportSize();
+  const sizes = test.info().project.name === 'desktop' ? [own, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }] : [own];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await expect.poll(() => clashes(page), { message: `${size.width}×${size.height}` }).toEqual([]);
+    await expectNoHorizontalOverflow(page);
   }
-  await expect(page.locator('footer')).toContainText('Unofficial fan project');
+  await page.getByRole('link', { name: 'Photo and data credits' }).click();
+  await expect(garage(page, 'Credits')).toBeVisible();
+  await expect(page.getByText('unofficial fan project')).toBeVisible();
+  await expect(page.locator('section', { hasText: 'Car photos' }).getByRole('listitem')).toHaveCount(22);
   await expectNoHorizontalOverflow(page);
 });
 
 test('race flow: pick a podium, see the model and the result, get a score', async ({ page }) => {
-  await skipIntroForThisSession(page);
   await page.goto('race/2025/8');
-  await expect(page.getByRole('heading', { level: 1, name: 'Monaco Grand Prix' })).toBeVisible();
+  await expect(garage(page, 'Monaco Grand Prix')).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'LEC' }).first()).toBeVisible();
 
-  const next = page.locator('.stage-nav').getByRole('button', { name: /Next|Lock it in/ });
+  const next = page.locator('.act-nav').getByRole('button', { name: /Next|Lock it in/ });
   await next.click();
   await expect(page.getByRole('heading', { level: 2, name: 'Call the podium' })).toBeVisible();
   await expect(next).toBeDisabled();
@@ -90,39 +217,7 @@ test('race flow: pick a podium, see the model and the result, get a score', asyn
   await expect(page.locator('.my-podium .slot.filled')).toHaveCount(3);
 });
 
-test('deep links load directly and unknown paths fall back to the landing page', async ({ page }) => {
-  await skipIntroForThisSession(page);
-  await page.goto('race/2025/3');
-  await expect(page.getByRole('heading', { level: 1, name: 'Japanese Grand Prix' })).toBeVisible();
-  await page.getByRole('link', { name: 'Next race' }).click();
-  await expect(page).toHaveURL(/race\/2025\/4$/);
-  await page.goto('no/such/page');
-  await expect(page.locator('.hero h1')).toBeVisible();
-});
-
-test('the hosted build explains the replay runs locally', async ({ page }) => {
-  await skipIntroForThisSession(page);
-  await page.goto('replay');
-  await expect(page.getByRole('heading', { name: 'Runs on your own machine' })).toBeVisible();
-  await expect(page.locator('header.nav').getByRole('link', { name: 'Replay' })).toHaveCount(0);
-});
-
-test('season switcher: latest season at /, earlier seasons at /season/:year', async ({ page }) => {
-  await skipIntroForThisSession(page);
-  await page.goto('./');
-  await expect(page.locator('#season h2')).toHaveText("Ferrari's 2026");
-  await page.goto('season/2025');
-  await expect(page.locator('#season h2')).toHaveText("Ferrari's 2025");
-  const compare = page.locator('.season-compare');
-  await bringIntoView(compare);
-  await expect(compare.locator('tbody tr')).toHaveCount(2);
-  await compare.getByRole('link', { name: '2026' }).click();
-  await expect(page).toHaveURL(/f1-analytics-dashboard\/$/);
-  await expect(page.locator('#season h2')).toHaveText("Ferrari's 2026");
-});
-
 test('a race with a published prediction locks the result until race day', async ({ page }) => {
-  await skipIntroForThisSession(page);
   // Turn a finished race into an upcoming one, as the race-weekend workflow publishes it.
   await page.route('**/data/2026/races/R23.json', async (route) => {
     const race = await (await route.fetch()).json();
@@ -132,25 +227,37 @@ test('a race with a published prediction locks the result until race day', async
   await page.goto('race/2026/23');
   await expect(page.getByText("Model's call is in")).toBeVisible();
   await expect(page.getByText('Forecast 24°C · rain 10%')).toBeVisible();
-  const next = page.locator('.stage-nav').getByRole('button', { name: /Next|Lock it in/ });
+  const next = page.locator('.act-nav').getByRole('button', { name: /Next|Lock it in/ });
   await next.click();
   await page.getByRole('button', { name: 'Ferrari heart' }).click();
   await next.click();
   await expect(page.getByRole('heading', { level: 2, name: "The model's call" })).toBeVisible();
   await expect(page.locator('.locked')).toContainText('Come back after the race');
   await expect(page.locator('.steps-bar').getByRole('button', { name: /What happened/ })).toBeDisabled();
-  await expect(page.locator('.stage-nav').getByRole('button', { name: /Next/ })).toHaveCount(0);
+  await expect(page.locator('.act-nav').getByRole('button', { name: /Next/ })).toHaveCount(0);
 });
 
-test('your driver is highlighted across the site', async ({ page }) => {
-  await skipIntroForThisSession(page);
-  await page.goto('./#drivers');
-  const pick = page.getByRole('group', { name: 'Choose your driver' }).getByRole('button', { name: 'NOR' });
-  await pick.click();
-  await expect(pick).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.dcard.fav')).toContainText('Norris');
-  await expect(page.locator('.dcard.fav img.face')).toHaveAttribute('alt', 'Lando Norris');
+test('links to a race work without choosing a team, and unknown paths lead home', async ({ page }) => {
+  await page.goto('race/2025/3');
+  await expect(garage(page, 'Japanese Grand Prix')).toBeVisible();
+  await page.getByRole('link', { name: 'Next race' }).click();
+  await expect(page).toHaveURL(/race\/2025\/4$/);
+  await page.getByRole('combobox', { name: 'Race in 2025' }).selectOption('8');
+  await expect(garage(page, 'Monaco Grand Prix')).toBeVisible();
+  await page.goto('no/such/page');
+  await expect(garage(page, 'Pick your team')).toBeVisible();
+  await page.goto('start/toyota');
+  await expect(garage(page, 'Pick your team')).toBeVisible();
+});
+
+test('your driver is highlighted on the race page', async ({ page }) => {
+  await choose(page, 'mclaren', 'NOR');
   await page.goto('race/2026/23');
-  await expect(page.locator('.gslot.fav')).toContainText('NOR');
   await expect(page.locator('.gslot.fav')).toHaveCount(1);
+  await expect(page.locator('.gslot.fav')).toContainText('NOR');
+});
+
+test('the hosted build explains that the telemetry replay runs locally', async ({ page }) => {
+  await page.goto('replay');
+  await expect(page.getByRole('heading', { name: 'Runs on your own machine' })).toBeVisible();
 });

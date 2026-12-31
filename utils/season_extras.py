@@ -13,6 +13,7 @@ from collections import defaultdict
 import requests
 
 from . import openf1
+from .circuit_outlines import BY_OPENF1_NAME
 
 JOLPICA = "https://api.jolpi.ca/ergast/f1"
 PAGE = 100  # Jolpica's largest page
@@ -157,7 +158,8 @@ def calendar_events(meetings: list[dict], sessions: list[dict]) -> list[dict]:
             continue
         events.append({
             "round": len(events) + 1, "name": m["meeting_name"], "location": m["location"], "country": m["country_name"],
-            "circuit": m["circuit_short_name"], "offset": m.get("gmt_offset"),
+            "circuitId": BY_OPENF1_NAME.get(m["circuit_short_name"]), "circuit": m["circuit_short_name"],
+            "offset": m.get("gmt_offset"),
             "sprint": any(s["session_name"] == "Sprint" for s in rows),
             "sessions": [{"name": s["session_name"], "start": s["date_start"], "end": s["date_end"]} for s in rows],
         })

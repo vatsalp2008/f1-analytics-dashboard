@@ -1,0 +1,10 @@
+.credits { max-width: 1180px; margin: 0 auto; padding: clamp(20px, 4vh, 44px) var(--gut) 90px; }
+.credits h1 { margin: clamp(30px, 7vh, 76px) 0 20px; font-size: clamp(38px, 6.2vw, 92px); }
+.credits .lead { max-width: 42em; font-size: clamp(16px, 1.4vw, 19px); }
+.credits section { margin-top: 52px; }
+.credits h2 { margin-bottom: 12px; font-size: 24px; }
+.credits section > p { max-width: 42em; margin-bottom: 18px; }
+.credits ul { columns: 2 380px; column-gap: 48px; }
+.credits li { break-inside: avoid; padding: 7px 0; font-size: 15px; line-height: 1.4; }
+.credits .link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, .45); }
+.credits .link:hover { text-decoration-color: currentColor; }

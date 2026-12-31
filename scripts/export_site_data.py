@@ -9,7 +9,8 @@ Writes, under frontend/public/data/:
 
   seasons.json                      every exported season, the default one, and the next predicted race
   calendar.json                     the season under way or next up: every session with its start time
-  {season}/season.json              landing page: aggregate, every calendar round, driver summaries
+  circuits.json                     every circuit raced on or coming up: names, location, outline
+  {season}/season.json              every calendar round, each driver's season so far, sprint points, model scores
   {season}/standings.json           both championship tables after the latest round
   {season}/races/R{nn}.json         race page: grid, model order, result (or entrants), laps, circuit,
                                     qualifying stats, sprint result
@@ -21,7 +22,7 @@ Usage:
     python scripts/export_site_data.py --season 2026            # every completed round + any upcoming prediction
     python scripts/export_site_data.py --season 2026 --rounds 3,4
     python scripts/export_site_data.py --live                    # race weekends: only what changed (used by CI)
-    python scripts/export_site_data.py --season 2026 --extras    # qualifying stats, sprints, tables, calendar only (no model)
+    python scripts/export_site_data.py --season 2026 --extras    # everything except the model: qualifying stats, sprints, tables, calendar
 """
 from __future__ import annotations
 
@@ -42,14 +43,13 @@ from backend.f1_service import get_events  # noqa: E402
 from backend.predictions_service import build_prediction_payload  # noqa: E402
 from utils import openf1, season_extras, sessions  # noqa: E402
 from utils.backtest import SCALAR_COLUMNS, aggregate, backtest_year, fetch_actual_result, score  # noqa: E402
-from utils.circuit_outlines import ATTRIBUTION, outline_for  # noqa: E402
-from utils.circuits import config_for, season_rounds  # noqa: E402
+from utils.circuit_outlines import ATTRIBUTION, PLACES, circuit_card, outline_for  # noqa: E402
+from utils.circuits import CIRCUITS, config_for, season_rounds  # noqa: E402
 from utils.predictor import _enable_fastf1_cache, run_prediction  # noqa: E402
 from utils.replay import lap_chart  # noqa: E402
 
 DATA_ROOT = PROJECT_ROOT / "frontend" / "public" / "data"
 FINISH_CODES = {"R": "DNF", "D": "DSQ", "E": "EXCL", "W": "DNS", "F": "DNQ", "N": "NC"}
-FERRARI = ("LEC", "HAM")
 GREY = "#8a8a93"
 
 
@@ -139,9 +139,13 @@ def driver_summaries(races: list[dict]) -> dict:
                 "name": row["name"], "team": row["team"], "color": row["color"], "number": row["number"], "rounds": [],
             })
             d.update(name=row["name"], team=row["team"], color=row["color"], number=row["number"])
-            d["rounds"].append({"round": race["round"], "grid": row["grid"], "finish": row["finish"],
+            d["rounds"].append({"round": race["round"], "team": row["team"], "quali": race.get("quali", {}).get(row["code"], {}).get("pos"),
+                                "grid": row["grid"], "finish": row["finish"],
                                 "predicted": predicted.get(row["code"]), "points": row["points"]})
     for d in drivers.values():
+        for r in d["rounds"]:
+            if r["team"] == d["team"]:
+                del r["team"]  # only worth saying when they drove for someone else
         finishes = [int(r["finish"]) for r in d["rounds"] if r["finish"].isdigit()]
         pairs = [(r["predicted"], int(r["finish"])) for r in d["rounds"] if r["predicted"] and r["finish"].isdigit()]
         d.update({
@@ -157,21 +161,9 @@ def driver_summaries(races: list[dict]) -> dict:
     return drivers
 
 
-def pick_featured(races: list[dict], codes=FERRARI) -> int | None:
-    """The race for the landing page's 'heart vs model' replay: Ferrari's best result.
-
-    Ties go to Monaco (Leclerc's home race), then to the most recent.
-    """
-    best = []
-    for r in races:
-        if r.get("status", "completed") != "completed":
-            continue
-        finishes = [int(x["finish"]) for x in r["result"] if x["code"] in codes and x["finish"].isdigit()]
-        if finishes:
-            best.append((min(finishes), r.get("circuitId") != "monaco", -r["round"]))
-    if best:
-        return -min(best)[2]
-    return races[0]["round"] if races else None
+def sprint_points(races: list[dict]) -> dict[int, dict[str, float]]:
+    """{round: {code: points}} for the sprints. With the Grand Prix points in `drivers` they make up the championship."""
+    return {race["round"]: {r["code"]: r["points"] for r in race["sprint"] if r["points"]} for race in races if race.get("sprint")}
 
 
 def season_aggregate(races: list[dict]) -> dict | None:
@@ -328,10 +320,10 @@ def rebuild_season(season: int, out: Path, events: dict) -> dict:
     payload = {
         "season": season,
         "aggregate": season_aggregate(calendar),
-        "featured": pick_featured(calendar),
         "races": [{k: r.get(k) for k in ("round", "name", "short", "locality", "countryCode", "date", "hasSprint",
-                                         "status", "model", "metrics", "circuit")} for r in calendar],
+                                         "status", "model", "metrics", "circuitId")} for r in calendar],
         "drivers": driver_summaries(calendar),
+        "sprints": sprint_points(calendar),
         "sources": ["Model results: this project's backtest (pre-race data only)",
                     "Race results: FastF1 / Jolpica", ATTRIBUTION],
     }
@@ -345,7 +337,7 @@ def rebuild_index(root: Path) -> dict:
         s = _read(path)
         done = sum(r["status"] == "completed" for r in s["races"])
         seasons.append({"season": s["season"], "rounds": len(s["races"]), "completed": done,
-                        "aggregate": s["aggregate"], "featured": s["featured"]})
+                        "aggregate": s["aggregate"]})
         upcoming += [{"season": s["season"], "round": r["round"], "name": r["name"], "date": r["date"]}
                      for r in s["races"] if r["status"] == "predicted" and (r["date"] or "") >= date.today().isoformat()]
     with_results = [s["season"] for s in seasons if s["completed"]]
@@ -374,12 +366,13 @@ def save_backtest(season: int, rows: list[dict]) -> None:
     print(f"Model beats grid on rho in {agg['races_model_beats_grid']} of {agg['n_races']} races")
 
 
-# ─── qualifying, sprints, standings, calendar ──────────────────────────────────
+# ─── qualifying, sprints, standings, calendar, circuits ────────────────────────
 
 def add_extras(season: int, root: Path, rounds: list[int] | None = None) -> None:
-    """Qualifying stats and sprint results in the race files, plus standings.json and calendar.json.
+    """Qualifying stats and sprint results in the race files, plus standings.json, calendar.json and circuits.json.
 
-    Only race files without them are filled, unless `rounds` names some.
+    Only race files without them are filled, unless `rounds` names some. Run
+    rebuild_season afterwards: season.json sums these up.
     """
     out = root / str(season)
     sprints = season_extras.sprints(season)
@@ -404,6 +397,7 @@ def add_extras(season: int, root: Path, rounds: list[int] | None = None) -> None
     if table:
         _write(out / "standings.json", table)
     write_calendar(root)
+    write_circuits(root)
 
 
 def write_calendar(root: Path) -> None:
@@ -415,6 +409,18 @@ def write_calendar(root: Path) -> None:
             _write(root / "calendar.json", calendar)
             print(f"[extras] calendar: {year}, {len(calendar['events'])} race weekends")
             return
+
+
+def write_circuits(root: Path) -> None:
+    """circuits.json: every circuit raced on in the exported seasons or on the coming calendar. Only new ones are downloaded."""
+    known = _read(root / "circuits.json") or {}
+    wanted = {_read(path)["circuitId"] for path in root.glob("*/races/R*.json")}
+    wanted |= {e["circuitId"] for e in (_read(root / "calendar.json") or {}).get("events", [])}
+    for circuit_id in sorted(filter(None, wanted - set(known))):
+        if circuit_id in PLACES and circuit_id in CIRCUITS:
+            known[circuit_id] = circuit_card(circuit_id, CIRCUITS[circuit_id].outline)
+            print(f"[extras] circuit: {known[circuit_id]['name']}")
+    _write(root / "circuits.json", {k: known[k] for k in sorted(known)})
 
 
 # ─── entry points ──────────────────────────────────────────────────────────────
@@ -460,11 +466,11 @@ def export(season: int, rounds: list[int] | None, with_laps: bool, root: Path) -
     rows = export_completed(season, completed, with_laps, out, events)
     for r in upcoming:
         export_upcoming(season, r, out, events)
+    add_extras(season, root)
     rebuild_season(season, out, events)
     index = rebuild_index(root)
     if rows:
         save_backtest(season, rows)
-    add_extras(season, root)
     print(f"✅ Wrote {out} (default season on the site: {index['default']}, next predicted race: {index['next']})")
 
 
@@ -502,9 +508,9 @@ def live(season: int, root: Path) -> bool:
     if changed:
         events_list = get_events(season)
         _write(out / "events.json", events_list)
+        add_extras(season, root)
         rebuild_season(season, out, {e["round"]: e for e in events_list})
         rebuild_index(root)
-        add_extras(season, root)
     print("✅ Site data updated" if changed else "No new qualifying or results; nothing to publish.")
     return changed
 
@@ -515,12 +521,15 @@ if __name__ == "__main__":
     parser.add_argument("--rounds", type=lambda s: [int(x) for x in s.split(",") if x.strip()], default=None)
     parser.add_argument("--no-laps", action="store_true", help="Skip lap-by-lap positions (faster, smaller cache)")
     parser.add_argument("--live", action="store_true", help="Only publish what changed since the last run")
-    parser.add_argument("--extras", action="store_true", help="Only fill in qualifying stats, sprints, standings and the calendar")
+    parser.add_argument("--extras", action="store_true", help="Everything except the model: qualifying stats, sprints, standings, calendar, circuits")
     parser.add_argument("--out", type=Path, default=DATA_ROOT)
     args = parser.parse_args()
     if args.live:
         live(args.season, args.out)
     elif args.extras:
+        _enable_fastf1_cache()
         add_extras(args.season, args.out, args.rounds)
+        season_dir = args.out / str(args.season)
+        rebuild_season(args.season, season_dir, {e["round"]: e for e in _read(season_dir / "events.json") or []})
     else:
         export(args.season, args.rounds, not args.no_laps, args.out)
