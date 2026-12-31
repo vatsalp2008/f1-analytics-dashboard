@@ -23,6 +23,7 @@ export default function App() {
         <Suspense fallback={<p className="status-msg">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Landing />} />
+            <Route path="/season/:season" element={<Landing />} />
             <Route path="/race/:season/:round" element={<RaceFlow />} />
             <Route path="/replay" element={<ReplayPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

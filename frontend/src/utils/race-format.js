@@ -1,6 +1,4 @@
-export const SEASON = 2025;
 export const FERRARI = ['LEC', 'HAM'];
-export const FEATURED_ROUND = 8; // Monaco: Leclerc's home race, a Ferrari podium
 
 export const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -28,4 +26,16 @@ export function bestOf(rounds, round, codes = FERRARI) {
     .filter(isClassified)
     .map(Number);
   return finishes.length ? Math.min(...finishes) : 99;
+}
+
+/** Landing page for a season: the default season lives at "/", others at /season/:year. */
+export const seasonPath = (season, defaultSeason) => (season === defaultSeason ? '/' : `/season/${season}`);
+
+/** Drivers for a race page: the classification once the race has run, else the entry list. */
+export const raceDrivers = (race) => (race?.result?.length ? race.result : race?.entrants || []);
+
+/** "P7", or "back of the grid" for a driver who didn't set a qualifying time. */
+export function gridSlot(grid, code) {
+  const i = grid.indexOf(code);
+  return i === -1 ? 'not on the grid' : `P${i + 1}`;
 }

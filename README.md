@@ -3,47 +3,61 @@
 [![CI](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml)
 · Live site: **https://vatsalp2008.github.io/f1-analytics-dashboard/**
 
-A machine-learning race predictor, replayed against every Grand Prix of the 2025 Formula 1 season,
-wrapped in a Ferrari-themed fan site where you call the podium before the model does.
+A machine-learning race predictor, replayed against every Grand Prix of the 2025 and 2026 Formula 1
+seasons and published live after qualifying, wrapped in a Ferrari-themed fan site where you call the
+podium before the model does.
 
 > Unofficial fan project. Not affiliated with, endorsed by or connected to Formula 1, the FIA or Scuderia Ferrari.
 
 ## What's here
 
-- **The site** (React + Vite, static): a landing page (Hamilton at Suzuka, Ferrari's season race by race, a
-  real "heart vs model" replay of Monaco, every race scored, #16 / #44 driver cards) and a five-step **race page**
-  for each round: starting grid → your podium pick → the model's call → what happened → the score
-  (you vs the model vs simply copying the grid), with a lap-by-lap position chart.
+- **The site** (React + Vite, static): a landing page per season (Hamilton at Suzuka, Ferrari's season race by
+  race, a real "heart vs model" replay of Ferrari's best race, every race scored, a season-by-season comparison,
+  #16 / #44 driver cards plus any driver you choose to follow) and a five-step **race page** for each round:
+  starting grid → your podium pick → the model's call → what happened → the score (you vs the model vs simply
+  copying the grid), with a lap-by-lap position chart. Races whose prediction is published but which haven't
+  run yet stop after the model's call until the result is in.
 - **The model** (`utils/predictor.py`): per race, a gradient-boosted regressor (scikit-learn GBM or XGBoost)
   over 16 inputs — qualifying time and position, season average, recent form, momentum, sprint result,
   consistency, reliability, championship points, a track-specialist rating, start-position advantage and
   four weather values — then per-circuit rules temper it (at Monaco the grid counts for more).
-- **The backtest** (`utils/backtest.py`): each 2025 race is predicted using only what was known before the
+- **The backtest** (`utils/backtest.py`): each race is predicted using only what was known before the
   start, then scored against the real result **and** against the obvious baseline: "everyone finishes where
   they started".
+- **Live predictions** ([`race-weekend.yml`](.github/workflows/race-weekend.yml)): during the season a scheduled
+  workflow publishes the model's call after qualifying, with the live forecast, and scores that exact
+  published call once the result is out.
 - **The telemetry replay** (`/replay`, FastAPI backend): the original race-replay viewer, built on
   [Tom Shaw's F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay).
 
-## Results (2025, all completed races)
+## Results
 
-| Score (mean over 24 races) | Model | Starting grid |
-| --- | --- | --- |
-| Rank correlation with the real order | 0.59 | **0.65** |
-| Podium finishers called (out of 3) | 1.83 | **2.25** |
-| Average position error (places) | 3.84 | **3.34** |
-| Races where the model's order beat the grid | 8 of 24 | |
+Mean over every race of each season. Bold marks the better of model and grid.
 
-The honest headline: **the starting grid is a hard baseline to beat.** Over the season the model's order
-correlates with the real result less well than the qualifying order does, and it calls fewer podium
-finishers. It does beat the grid in 8 races, most clearly at Silverstone, Imola and Qatar, and falls furthest
-behind at Montréal, Baku and Austin. Rank correlation is Spearman's ρ over the whole field (1 = perfect, 0 = chance).
+| Score | 2025 model | 2025 grid | 2026 model | 2026 grid |
+| --- | --- | --- | --- | --- |
+| Rank correlation with the real order | 0.60 | **0.66** | 0.61 | **0.70** |
+| Podium finishers called (out of 3) | 1.79 | **2.25** | 1.61 | **1.70** |
+| Average position error (places) | 3.81 | **3.33** | 4.06 | **3.35** |
+| Races where the model's order beat the grid | 9 of 24 | | 6 of 23 | |
+
+The honest headline: **the starting grid is a hard baseline to beat.** In both seasons the model's order
+correlates with the real result less well than the qualifying order does, and it calls fewer podium finishers.
+In 2025 it beat the grid most clearly at Silverstone, Qatar and Imola and fell furthest behind at Montréal, Baku
+and Austin. 2026 brought new rules and a 22-car grid: the model's overall correlation held up (0.61), but the
+grid got easier to follow, and the model's worst days were Silverstone and Interlagos. Rank correlation is
+Spearman's ρ over the whole field (1 = perfect, 0 = chance).
+
+How the scores are made: retirements and disqualifications come from the official classification (a
+classified P19 or P20 in a 22-car race is a finish), drivers who set no qualifying time start from the back
+of the predicted grid instead of being left out, and backtests use a neutral dry-day forecast.
 
 ## How the data flows
 
 ```
 FastF1 (results, via Jolpica)  ─┐
 OpenF1 (lap times, team colours) ┼─> utils/predictor.py ─> utils/backtest.py ─> scripts/export_site_data.py
-Open-Meteo (live forecasts)    ─┘                                               └─> frontend/public/data/2025/*.json
+Open-Meteo (live forecasts)    ─┘                                               └─> frontend/public/data/{season}/*.json
                                                                                      └─> static React site
 ```
 
@@ -66,7 +80,8 @@ npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
 f1env/bin/python scripts/fetch_photos.py       # licensed photos -> frontend/public/img (+ credits.json)
-f1env/bin/python scripts/export_site_data.py   # backtest + site data -> frontend/public/data/2025
+f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
+f1env/bin/python scripts/export_site_data.py --season 2026
 
 npm run dev                               # FastAPI on :8000 + site on http://localhost:5173
 ```
@@ -75,8 +90,9 @@ The landing and race pages only need the exported JSON, so `npm run dev --prefix
 to browse them. The telemetry replay needs the backend, and races that aren't already cached may fail to load
 without an F1 TV login (see above).
 
-Other entry points: `f1env/bin/python races/08_monaco.py` (one race, live forecast) and
-`f1env/bin/python scripts/run_backtest.py` (backtest table in the terminal).
+Other entry points: `f1env/bin/python scripts/predict_race.py --season 2026 --round 6` (one race, live
+forecast), `f1env/bin/python scripts/run_backtest.py 2026` (backtest table in the terminal) and
+`f1env/bin/python scripts/export_site_data.py --live` (what the race-weekend workflow runs).
 
 The legacy desktop replay GUI needs two more packages: `pip install -r requirements-desktop.txt`.
 
@@ -98,19 +114,26 @@ then lint, unit tests and the Playwright smoke tests against the production buil
 (one-time setup: repo **Settings → Pages → Source: GitHub Actions**). The hosted build has no Python
 backend, so its replay page explains how to run the replay locally instead.
 
+From March to December, [`race-weekend.yml`](.github/workflows/race-weekend.yml) runs every four hours from
+Friday to Monday. It only touches rounds whose state changed: once qualifying is published it commits the
+model's call, and once the race classification is out it scores that call, then redeploys. A prediction is
+never published after lights out. FastF1 caches API responses for 12 hours, so a call can appear up to about
+half a day after qualifying ends, still well before the race. Trigger it by hand from the Actions tab
+(`workflow_dispatch`) to test it.
+
 ## Project structure
 
 ```
-races/              24 race configs (01_australia.py … 24_abu_dhabi.py), per-circuit tuning
-utils/              predictor, backtest, sessions (FastF1), openf1, circuit outlines, weather, season metrics
-scripts/            export_site_data.py, fetch_photos.py, run_backtest.py
+utils/              predictor, backtest, circuits (per-circuit tuning, configs for any season), sessions
+                    (FastF1/Jolpica), openf1, circuit outlines, weather, season metrics
+scripts/            export_site_data.py, predict_race.py, fetch_photos.py, run_backtest.py
 backend/            FastAPI: telemetry replay + predictions API
 frontend/src/       pages/ (Landing, RaceFlow, ReplayPage), components/rosso/, styles/rosso.css
-frontend/public/    data/2025/*.json (exported), img/ (photos + credits.json)
+frontend/public/    data/seasons.json + data/{2025,2026}/*.json (exported), img/ (photos + credits.json)
 backtest_results/   saved backtest runs
 tests/              pytest suite
 frontend/e2e/       Playwright smoke tests
-.github/workflows/  CI and GitHub Pages deploy
+.github/workflows/  CI, GitHub Pages deploy, race-weekend predictions
 desktop/            legacy Arcade replay GUI
 ```
 

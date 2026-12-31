@@ -379,9 +379,60 @@
 .replay-note { color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 60em; }
 .replay-note b { color: var(--yellow); font-weight: 500; }
 
+/* ── seasons, upcoming races, favourite driver ── */
+:root { --fav: #f4f4f5; }
+.season-switch { display: flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line-strong); }
+.season-switch a { font: 400 9.5px var(--font-display); letter-spacing: .12em; padding: 7px 11px; border-radius: 999px; color: var(--muted); transition: color .2s, background .2s; }
+.season-switch a:hover { color: #fff; }
+.season-switch a[aria-current="page"] { background: var(--red); color: #fff; }
+.heat { grid-template-columns: repeat(var(--n, 24), minmax(0, 1fr)); }
+.heat > span, .heat .up { height: 30px; border-radius: 3px; transform-origin: bottom; background: transparent; border: 1px dashed rgba(255, 255, 255, .16); }
+.heat .up.next { border: 1px solid var(--yellow); background: rgba(255, 208, 0, .18); box-shadow: 0 0 14px rgba(255, 208, 0, .35); }
+.rib.upcoming { opacity: .7; border-style: dashed; }
+.rib.upcoming.live { opacity: 1; border: 1px solid rgba(255, 208, 0, .6); box-shadow: 0 0 36px rgba(255, 208, 0, .12); }
+.rib .when { font: 500 12px var(--font-mono); color: #d4d4d8; text-align: center; }
+.rib .acc.live { color: var(--yellow); }
+.res .fav { color: var(--fav); }
+.star { font-style: normal; color: var(--yellow); margin-left: 4px; font-size: .95em; }
+.hero .next-up { margin-top: 18px; font-size: 14px; color: #e4e4e7; line-height: 1.6; }
+.hero .next-up .chip { margin-right: 8px; }
+.tbl tr.upcoming { cursor: default; }
+.tbl tr.upcoming.live { cursor: pointer; }
+.tbl tr.upcoming .rd, .tbl tr.upcoming .gp b { color: var(--dim); }
+.tbl tr.upcoming.live .gp b { color: #fff; }
+.tbl .note-cell { font: 400 8.5px var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.tbl tr.upcoming.live .note-cell { color: var(--yellow); }
+.season-compare { margin-top: 34px; max-width: 760px; }
+.season-compare h3 { font: 400 10px var(--font-display); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+.tbl.compact td { padding: 9px 12px; }
+.tbl.compact tbody tr { cursor: default; }
+.tbl.compact tr.on { background: rgba(212, 0, 0, .1); }
+.tbl.compact a { font: 400 11px var(--font-display); letter-spacing: .1em; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .25); text-underline-offset: 4px; }
+.tbl.compact tr.on a { color: var(--red-hot); text-decoration: none; }
+.tbl .vs { font: 400 8px var(--font-display); letter-spacing: .14em; color: var(--dim); text-transform: uppercase; margin: 0 4px; }
+.picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -6px 0 22px; }
+.picker-row .lbl { font: 400 8.5px var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-right: 8px; }
+.pchip { font: 400 10px var(--font-display); letter-spacing: .08em; padding: 7px 9px 7px 8px; border-radius: 6px; border: 1px solid var(--line); border-left: 3px solid var(--team, #888); background: rgba(255, 255, 255, .03); color: #d4d4d8; transition: border-color .2s, background .2s, color .2s; }
+.pchip:hover { color: #fff; border-color: rgba(255, 255, 255, .4); border-left-color: var(--team, #888); }
+.pchip.on { background: rgba(255, 255, 255, .12); color: #fff; border-color: var(--fav); border-left-color: var(--team, #888); }
+.lens.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lens.three .dcard .num { font-size: clamp(80px, 7vw, 120px); }
+.lens.three .dstats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+.dcard .ph.plain { background: radial-gradient(110% 100% at 90% 105%, color-mix(in srgb, var(--team, #444) 85%, transparent), transparent 65%), linear-gradient(135deg, color-mix(in srgb, var(--team, #444) 22%, #16161a), #16161a 60%); }
+.dcard .ph.plain::after { background: linear-gradient(180deg, rgba(17, 17, 20, 0) 50%, #111114 100%); }
+.dcard.fav { border-color: rgba(244, 244, 245, .45); }
+.gslot.fav, .dchip.fav, .orow.fav { box-shadow: inset 0 0 0 1px var(--fav); }
+.orow.fav.mine { box-shadow: inset 0 0 0 1px rgba(255, 208, 0, .7), 0 0 0 1px var(--fav); }
+.pchart .ln.fav { stroke: var(--fav); stroke-width: 2.6; }
+.pchart .lbl.fer { fill: var(--red-hot); }
+.pchart .lbl.mine { fill: var(--yellow); }
+.pchart .lbl.fav { fill: var(--fav); }
+.pchart-key .k-fav::before { border-top-color: var(--fav); }
+.locked { margin-top: 18px; padding: 16px 18px; font-size: 14px; line-height: 1.6; color: #e4e4e7; border-color: rgba(255, 208, 0, .45); }
+
 @media (max-width: 980px) {
   .nav-links, .nav .season { display: none; }
-  .lens, .verdict { grid-template-columns: 1fr; }
+  .lens, .lens.three, .verdict { grid-template-columns: 1fr; }
   .flow, .picker, .final { grid-template-columns: 1fr; }
   .foot-grid { grid-template-columns: 1fr; }
   .tbl .mini, .tbl .c-err { display: none; }
@@ -396,6 +447,9 @@
   .dstats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .barcell { min-width: 140px; }
   .nav .btn { display: none; }
+  .season-switch a { padding: 6px 9px; }
+  .tbl.compact .c-n, .tbl.compact .vs { display: none; }
+  .tbl.compact td, .tbl.compact th { padding-left: 8px; padding-right: 8px; }
   .trow { grid-template-columns: 40px 4px 48px minmax(0, 1fr) auto; gap: 8px; }
   .trow .nm, .orow .nm { display: none; }
   .orow { grid-template-columns: 44px 4px 56px minmax(0, 1fr) auto; }

@@ -12,7 +12,7 @@ from backend.predictions_service import build_prediction_payload  # noqa: E402
 from scripts.export_site_data import classification  # noqa: E402
 from utils import openf1  # noqa: E402
 from utils.circuit_outlines import outline_path  # noqa: E402
-from utils.race_registry import REGISTRY  # noqa: E402
+from utils import circuits, sessions  # noqa: E402
 
 
 def _results(rows):
@@ -49,12 +49,52 @@ def test_prediction_payload_is_json_safe():
     assert "confidence" not in payload["predictions"][0]
 
 
-def test_registry_has_every_2025_round_once():
-    assert sorted(REGISTRY) == list(range(1, 25))
-    for rnd, config in REGISTRY.items():
-        assert config.round_number == rnd
-        assert config.fastf1_name and config.race_name.endswith("Grand Prix")
-        assert -90 <= config.lat <= 90 and -180 <= config.lon <= 180
+CALENDARS = {
+    2025: pd.DataFrame({
+        "round": [9, 24], "raceName": ["Spanish Grand Prix", "Abu Dhabi Grand Prix"],
+        "circuitId": ["catalunya", "yas_marina"], "lat": [41.57, 24.47], "long": [2.26, 54.6],
+        "locality": ["Barcelona", "Abu Dhabi"], "raceDate": pd.to_datetime(["2025-06-01", "2025-12-07"]),
+        "sprintDate": pd.to_datetime([None, None]),
+    }),
+    2026: pd.DataFrame({
+        "round": [6, 7, 14, 16], "circuitId": ["monaco", "catalunya", "madring", "sepang"],
+        "raceName": ["Monaco Grand Prix", "Barcelona Grand Prix", "Spanish Grand Prix", "Bahrain Grand Prix in Malaysia"],
+        "lat": [43.73, 41.57, 40.47, 2.76], "long": [7.42, 2.26, -3.62, 101.74],
+        "locality": ["Monte Carlo", "Barcelona", "Madrid", "Kuala Lumpur"],
+        "raceDate": pd.to_datetime(["2026-06-07", "2026-06-14", "2026-09-13", "2026-10-04"]),
+        "sprintDate": pd.to_datetime([None, None, None, "2026-10-03"]),
+    }),
+}
+
+
+@pytest.fixture
+def calendars(monkeypatch):
+    monkeypatch.setattr(sessions, "race_calendar", lambda year: CALENDARS.get(year, pd.DataFrame()))
+
+
+def test_configs_follow_the_circuit_not_the_event_name(calendars):
+    barcelona = circuits.config_for(2026, 7)
+    madrid = circuits.config_for(2026, 14)
+    assert barcelona.historical_round == 9, "2026 Barcelona GP learns from 2025's Spanish GP at the same track"
+    assert madrid.historical_round is None, "Madrid is new for 2026: no history"
+    assert madrid.race_name == "Spanish Grand Prix" and madrid.outline_id == "es-2026"
+
+
+def test_config_carries_circuit_tuning_and_calendar_facts(calendars):
+    monaco = circuits.config_for(2026, 6)
+    assert (monaco.season, monaco.round_number, monaco.circuit_id) == (2026, 6, "monaco")
+    assert monaco.quali_weight == 0.80 and monaco.model_type == "xgboost" and monaco.circuit_key == "Monaco"
+    assert monaco.race_date == "2026-06-07" and not monaco.has_sprint
+    sepang = circuits.config_for(2026, 16)
+    assert sepang.has_sprint and sepang.quali_weight == 0.50
+    assert circuits.season_rounds(2026) == [6, 7, 14, 16]
+    assert circuits.season_rounds(2027) == []
+    with pytest.raises(KeyError):
+        circuits.config_for(2026, 1)
+
+
+def test_every_circuit_has_an_outline():
+    assert all(c.outline for c in circuits.CIRCUITS.values())
 
 
 def _laps(rows):
@@ -95,3 +135,55 @@ def test_outline_path_fits_the_track_in_the_box():
     assert all(0 <= v <= 200 for p in xy for v in p)
     width = max(x for x, _ in xy) - min(x for x, _ in xy)
     assert math.isclose(width, 200, abs_tol=0.2), "the longer side spans the whole box"
+
+
+# ─── season-level helpers in the exporter ─────────────────────────────────────
+import json  # noqa: E402
+from datetime import datetime, time as dtime, timezone  # noqa: E402
+
+from scripts import export_site_data as ex  # noqa: E402
+
+
+def _race(rnd, finishes, status="completed", circuit="x", rho=0.5, grid_rho=0.6):
+    return {"round": rnd, "status": status, "circuitId": circuit,
+            "result": [{"code": c, "finish": f} for c, f in finishes.items()],
+            "metrics": {"rho": rho, "top3": 1, "mae": 3.0, "gridRho": grid_rho, "gridTop3": 2, "gridMae": 2.5}
+            if status == "completed" else None}
+
+
+def test_featured_race_is_ferraris_best_result_preferring_monaco_then_latest():
+    races = [_race(7, {"HAM": "1", "LEC": "4"}), _race(9, {"LEC": "1", "HAM": "DNF"}), _race(12, {"LEC": "2"})]
+    assert ex.pick_featured(races) == 9
+    races.append(_race(14, {"LEC": "1"}, circuit="monaco"))
+    assert ex.pick_featured(races) == 14
+    assert ex.pick_featured([_race(1, {}, status="scheduled")]) == 1
+
+
+def test_season_aggregate_counts_only_scored_races():
+    races = [_race(1, {}, rho=0.8, grid_rho=0.6), _race(2, {}, rho=0.2, grid_rho=0.6), _race(3, {}, status="predicted")]
+    agg = ex.season_aggregate(races)
+    assert agg["races"] == 2 and agg["rho"] == pytest.approx(0.5) and agg["modelBeatsGrid"] == 1
+    assert ex.season_aggregate([_race(1, {}, status="scheduled")]) is None
+
+
+def test_index_points_at_the_next_race_that_has_not_run(tmp_path):
+    def season_file(year, races):
+        (tmp_path / str(year)).mkdir()
+        (tmp_path / str(year) / "season.json").write_text(json.dumps(
+            {"season": year, "aggregate": None, "featured": None, "races": races}))
+    season_file(2026, [{"round": 1, "name": "A", "date": "2026-03-08", "status": "completed"},
+                       {"round": 2, "name": "B", "date": "2026-03-15", "status": "predicted"}])
+    season_file(2099, [{"round": 1, "name": "Future GP", "date": "2099-03-08", "status": "predicted"}])
+    index = ex.rebuild_index(tmp_path)
+    assert index["default"] == 2026, "the default season is the latest with results"
+    assert index["next"] == {"season": 2099, "round": 1, "name": "Future GP", "date": "2099-03-08"}, \
+        "a past race still awaiting its result is not 'next'"
+
+
+def test_race_starts_combine_date_and_utc_time(monkeypatch):
+    cal = pd.DataFrame({"round": [21, 22], "raceDate": pd.to_datetime(["2026-11-22", "2026-11-29"]),
+                        "raceTime": [dtime(4, 0, tzinfo=timezone.utc), None]})
+    monkeypatch.setattr(sessions, "race_calendar", lambda year: cal)
+    starts = ex.race_starts(2026)
+    assert starts[21] == datetime(2026, 11, 22, 4, 0, tzinfo=timezone.utc)
+    assert starts[22] == datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)

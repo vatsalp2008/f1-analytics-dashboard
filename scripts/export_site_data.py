@@ -1,23 +1,31 @@
-"""Export everything the static website needs for one season.
+"""Export everything the static website needs, for any season.
 
-Runs the backtest once (the model and the "finish where you started" baseline
-for every completed race), then writes:
+Completed races are backtested (the model and the "finish where you started"
+baseline, using pre-race information only). Races whose qualifying has run but
+whose result hasn't are predicted with the live race-day forecast and published
+as "predicted"; when their result arrives, that published call is scored as is.
 
-  frontend/public/data/{season}/season.json         landing page: aggregate, every race, driver summaries
-  frontend/public/data/{season}/races/R{nn}.json    race page: drivers, grid, model order, result, laps, circuit
-                                                    (lap-by-lap positions come from OpenF1; see utils/openf1.py)
-  frontend/public/data/{season}/predictions/R{nn}.json  same shape as GET /api/predictions/{season}/{round}
-  frontend/public/data/{season}/events.json         same shape as GET /api/events/{season}
-  backtest_results/{season}_vs_grid.json            full backtest incl. baseline scores and orders
+Writes, under frontend/public/data/:
+
+  seasons.json                      every exported season, the default one, and the next predicted race
+  {season}/season.json              landing page: aggregate, every calendar round, driver summaries
+  {season}/races/R{nn}.json         race page: grid, model order, result (or entrants), laps, circuit
+  {season}/predictions/R{nn}.json   same shape as GET /api/predictions/{season}/{round}
+  {season}/events.json              same shape as GET /api/events/{season}
+and backtest_results/{season}_vs_grid.json (full scores incl. baseline and orders).
 
 Usage:
-    python scripts/export_site_data.py [--season 2025] [--rounds 1,2,3] [--no-laps]
+    python scripts/export_site_data.py --season 2026            # every completed round + any upcoming prediction
+    python scripts/export_site_data.py --season 2026 --rounds 3,4
+    python scripts/export_site_data.py --live                    # race weekends: only what changed (used by CI)
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from statistics import mean
 
@@ -28,14 +36,16 @@ import pandas as pd  # noqa: E402
 
 from backend.f1_service import get_events  # noqa: E402
 from backend.predictions_service import build_prediction_payload  # noqa: E402
-from utils.backtest import SCALAR_COLUMNS, aggregate, backtest_year  # noqa: E402
+from utils import openf1, sessions  # noqa: E402
+from utils.backtest import SCALAR_COLUMNS, aggregate, backtest_year, fetch_actual_result, score  # noqa: E402
 from utils.circuit_outlines import ATTRIBUTION, outline_for  # noqa: E402
-from utils import openf1  # noqa: E402
-from utils import sessions  # noqa: E402
-from utils.predictor import _enable_fastf1_cache  # noqa: E402
-from utils.race_registry import get_config  # noqa: E402
+from utils.circuits import config_for, season_rounds  # noqa: E402
+from utils.predictor import _enable_fastf1_cache, run_prediction  # noqa: E402
 
+DATA_ROOT = PROJECT_ROOT / "frontend" / "public" / "data"
 FINISH_CODES = {"R": "DNF", "D": "DSQ", "E": "EXCL", "W": "DNS", "F": "DNQ", "N": "NC"}
+FERRARI = ("LEC", "HAM")
+GREY = "#8a8a93"
 
 
 def _json_default(o):
@@ -49,15 +59,26 @@ def _write(path: Path, payload) -> None:
     path.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=_json_default))
 
 
+def _read(path: Path):
+    return json.loads(path.read_text()) if path.exists() else None
+
+
 def _int_or_none(value):
     return int(value) if pd.notna(value) else None
+
+
+def _colour(d, info: dict) -> str:
+    colour = str(d.get("TeamColor") or "").strip().lstrip("#")
+    if len(colour) == 6:
+        return f"#{colour}"
+    return info.get(d.get("Abbreviation"), {}).get("color") or GREY
 
 
 def classification(race_results: pd.DataFrame, info: dict | None = None) -> list[dict]:
     """Official race classification with grid slot, status and points for every starter.
 
-    `info` (from OpenF1) supplies team colours, which FastF1 can no longer
-    fetch without an F1 TV login.
+    `info` ({code: {color, team, name}}) fills team colours, which FastF1 can no
+    longer fetch without an F1 TV login: OpenF1 first, else earlier races.
     """
     info = info or {}
     rows = []
@@ -66,15 +87,13 @@ def classification(race_results: pd.DataFrame, info: dict | None = None) -> list
         if pd.isna(code):
             continue
         classified = str(d.get("ClassifiedPosition") or "").strip()
-        colour = str(d.get("TeamColor") or "").strip().lstrip("#")
-        colour = f"#{colour}" if len(colour) == 6 else (info.get(code, {}).get("color") or "#8a8a93")
         grid = _int_or_none(d.get("GridPosition"))
         rows.append({
             "code": code,
             "number": str(d.get("DriverNumber") or ""),
             "name": d.get("FullName") or info.get(code, {}).get("name") or code,
             "team": d.get("TeamName") or info.get(code, {}).get("team") or "",
-            "color": colour,
+            "color": _colour(d, info),
             "grid": grid if grid else None,  # 0 = pit-lane start
             "order": _int_or_none(d.get("Position")),
             "finish": classified if classified.isdigit() else FINISH_CODES.get(classified, classified or "NC"),
@@ -85,10 +104,30 @@ def classification(race_results: pd.DataFrame, info: dict | None = None) -> list
     return rows
 
 
+def entrants(prediction: pd.DataFrame, quali_results: pd.DataFrame, info: dict | None = None) -> list[dict]:
+    """Driver details for a race that hasn't run yet, in qualifying order (incl. drivers with no time)."""
+    info = info or {}
+    quali = {d.get("Abbreviation"): d for _, d in quali_results.iterrows()}
+    rows = []
+    for _, p in prediction.sort_values("QualifyingPosition", kind="stable").iterrows():
+        code = p["Driver"]
+        d = quali.get(code, {})
+        rows.append({
+            "code": code,
+            "number": str(d.get("DriverNumber") or ""),
+            "name": d.get("FullName") or info.get(code, {}).get("name") or p.get("DriverFullName") or code,
+            "team": d.get("TeamName") or info.get(code, {}).get("team") or "",
+            "color": _colour(d, info) if len(d) else (info.get(code, {}).get("color") or GREY),
+        })
+    return rows
+
+
 def driver_summaries(races: list[dict]) -> dict:
-    """Season stats per driver: real finishes, plus where the model had them."""
+    """Season stats per driver from completed races: real finishes, plus where the model had them."""
     drivers: dict[str, dict] = {}
     for race in races:
+        if race.get("status", "completed") != "completed":
+            continue
         predicted = {code: i + 1 for i, code in enumerate(race["modelOrder"])}
         for row in race["result"]:
             d = drivers.setdefault(row["code"], {
@@ -113,92 +152,321 @@ def driver_summaries(races: list[dict]) -> dict:
     return drivers
 
 
-def export(season: int, rounds, with_laps: bool, out_root: Path) -> None:
-    _enable_fastf1_cache()
-    predictions: dict[int, pd.DataFrame] = {}
-    df = backtest_year(season, rounds=rounds, quiet=True, predictions=predictions)
-    if df.empty:
-        sys.exit("No races scored — nothing to export.")
-    agg = aggregate(df)
+def pick_featured(races: list[dict], codes=FERRARI) -> int | None:
+    """The race for the landing page's 'heart vs model' replay: Ferrari's best result.
 
-    events = get_events(season)
-    event_by_round = {e["round"]: e for e in events}
-    out = out_root / str(season)
-    _write(out / "events.json", events)
+    Ties go to Monaco (Leclerc's home race), then to the most recent.
+    """
+    best = []
+    for r in races:
+        if r.get("status", "completed") != "completed":
+            continue
+        finishes = [int(x["finish"]) for x in r["result"] if x["code"] in codes and x["finish"].isdigit()]
+        if finishes:
+            best.append((min(finishes), r.get("circuitId") != "monaco", -r["round"]))
+    if best:
+        return -min(best)[2]
+    return races[0]["round"] if races else None
 
-    races = []
-    for row in df.to_dict(orient="records"):
-        rnd = int(row["round"])
-        config = get_config(rnd)
-        event = event_by_round.get(rnd, {})
-        print(f"[export] R{rnd:>2} {config.fastf1_name} — classification{' + laps' if with_laps else ''}...")
-        _, race_results = sessions.results(season, rnd, "R")
-        key = openf1.race_session_key(season, config.fastf1_name)
-        result = classification(race_results, openf1.driver_info(key) if key else None)
-        race = {
-            "season": season,
-            "round": rnd,
-            "name": config.race_name,
-            "short": config.race_name.replace(" Grand Prix", " GP"),
-            "locality": event.get("location", ""),
-            "countryCode": event.get("country_code", ""),
-            "date": event.get("date"),
-            "hasSprint": config.has_sprint,
-            "model": row["model"],
-            "metrics": {
-                "rho": round(row["spearman_rho"], 3), "top3": int(row["top3_hit_rate"]),
-                "mae": round(row["mae_position"], 2), "wpe": round(row["weighted_position_err"], 2),
-                "gridRho": round(row["baseline_spearman_rho"], 3), "gridTop3": int(row["baseline_top3_hit_rate"]),
-                "gridMae": round(row["baseline_mae_position"], 2),
-            },
-            "circuit": outline_for(config.fastf1_name),
-            "grid": row["grid_order"],
-            "modelOrder": row["predicted_order"],
-            "result": result,
-        }
-        if with_laps:
-            race["laps"] = openf1.lap_positions(key) if key else {"total": 0, "positions": {}}
-        _write(out / "races" / f"R{rnd:02d}.json", race)
-        _write(out / "predictions" / f"R{rnd:02d}.json",
-               build_prediction_payload(season, config, predictions[rnd], model=row["model"]))
-        races.append(race)
 
-    season_payload = {
-        "season": season,
-        "aggregate": {
-            "rho": round(agg["mean_spearman_rho"], 3), "top3": round(agg["mean_top3_hit_rate"], 3),
-            "mae": round(agg["mean_mae_position"], 2), "races": agg["n_races"],
-            "top3Total": int(df["top3_hit_rate"].sum()),
-            "gridRho": round(agg["baseline_mean_spearman_rho"], 3), "gridTop3": round(agg["baseline_mean_top3_hit_rate"], 3),
-            "gridMae": round(agg["baseline_mean_mae_position"], 2), "modelBeatsGrid": agg["races_model_beats_grid"],
-        },
-        "races": [{k: r[k] for k in ("round", "name", "short", "locality", "countryCode", "date", "hasSprint",
-                                     "model", "metrics", "circuit")} for r in races],
-        "drivers": driver_summaries(races),
-        "sources": ["Model results: this project's backtest (pre-race data only)",
-                    "Race results: FastF1 / official timing", ATTRIBUTION],
+def season_aggregate(races: list[dict]) -> dict | None:
+    done = [r for r in races if r.get("status", "completed") == "completed" and r.get("metrics")]
+    if not done:
+        return None
+    m = [r["metrics"] for r in done]
+    avg = lambda k, n=3: round(mean(x[k] for x in m), n)  # noqa: E731
+    return {
+        "rho": avg("rho"), "top3": avg("top3"), "mae": avg("mae", 2), "races": len(done),
+        "top3Total": sum(x["top3"] for x in m),
+        "gridRho": avg("gridRho"), "gridTop3": avg("gridTop3"), "gridMae": avg("gridMae", 2),
+        "modelBeatsGrid": sum(x["rho"] > x["gridRho"] for x in m),
     }
-    _write(out / "season.json", season_payload)
 
-    backtest_path = PROJECT_ROOT / "backtest_results" / f"{season}_vs_grid.json"
-    backtest_path.write_text(json.dumps({
-        "year": season, "races": df.to_dict(orient="records"), "aggregate": agg,
+
+# ─── building race files ───────────────────────────────────────────────────────
+
+def _metrics(s: dict, base: dict) -> dict:
+    return {
+        "rho": round(s["spearman_rho"], 3), "top3": int(s["top3_hit_rate"]),
+        "mae": round(s["mae_position"], 2), "wpe": round(s["weighted_position_err"], 2),
+        "gridRho": round(base["spearman_rho"], 3), "gridTop3": int(base["top3_hit_rate"]),
+        "gridMae": round(base["mae_position"], 2),
+    }
+
+
+def _known_colours(out: Path) -> dict:
+    """{code: {color, team, name}} from races already exported this season (latest wins)."""
+    info: dict[str, dict] = {}
+    for path in sorted((out / "races").glob("R*.json")):
+        race = _read(path) or {}
+        for row in race.get("result") or race.get("entrants") or []:
+            if row.get("color") and row["color"] != GREY:
+                info[row["code"]] = {"color": row["color"], "team": row["team"], "name": row["name"]}
+    return info
+
+
+def _race_shell(season: int, config, event: dict) -> dict:
+    return {
+        "season": season,
+        "round": config.round_number,
+        "name": config.race_name,
+        "short": config.race_name.replace(" Grand Prix", " GP"),
+        "locality": event.get("location") or config.fastf1_name,
+        "countryCode": event.get("country_code", ""),
+        "date": event.get("date") or config.race_date,
+        "hasSprint": config.has_sprint,
+        "circuitId": config.circuit_id,
+        "circuit": outline_for(config.outline_id),
+    }
+
+
+def completed_race(season: int, config, event: dict, model: str, model_order: list, grid: list,
+                   metrics: dict, with_laps: bool, out: Path, live: bool = False) -> dict:
+    _, race_results = sessions.results(season, config.round_number, "R")
+    key = openf1.race_session_key(season, config.round_number)
+    info = {**_known_colours(out), **(openf1.driver_info(key) if key else {})}
+    race = {**_race_shell(season, config, event), "status": "completed", "predictedLive": live, "model": model,
+            "metrics": metrics, "grid": grid, "modelOrder": model_order, "result": classification(race_results, info)}
+    if with_laps:
+        race["laps"] = openf1.lap_positions(key) if key else {"total": 0, "positions": {}}
+    return race
+
+
+def export_completed(season: int, rounds: list[int], with_laps: bool, out: Path, events: dict) -> list[dict]:
+    """Backtest rounds that have results. A round already published live keeps its published call."""
+    rows, fresh = [], []
+    for r in rounds:
+        existing = _read(out / "races" / f"R{r:02d}.json")
+        if existing and existing.get("predictedLive"):
+            rows.append(rescore_published(season, existing, with_laps, out, events))
+        else:
+            fresh.append(r)
+    if fresh:
+        predictions: dict[int, pd.DataFrame] = {}
+        df = backtest_year(season, rounds=fresh, quiet=True, predictions=predictions)
+        for row in df.to_dict(orient="records"):
+            rnd = int(row["round"])
+            config = config_for(season, rnd)
+            print(f"[export] R{rnd:>2} {config.race_name} — classification{' + laps' if with_laps else ''}")
+            base = {k[len("baseline_"):]: v for k, v in row.items() if k.startswith("baseline_")}
+            race = completed_race(season, config, events.get(rnd, {}), row["model"], row["predicted_order"],
+                                  row["grid_order"], _metrics(row, base), with_laps, out)
+            _write(out / "races" / f"R{rnd:02d}.json", race)
+            _write(out / "predictions" / f"R{rnd:02d}.json",
+                   build_prediction_payload(season, config, predictions[rnd], model=row["model"]))
+            rows.append(row)
+    return rows
+
+
+def rescore_published(season: int, existing: dict, with_laps: bool, out: Path, events: dict) -> dict:
+    """Score the prediction that was published before the race, exactly as published."""
+    rnd = existing["round"]
+    config = config_for(season, rnd)
+    actual = fetch_actual_result(season, rnd)
+    s = score(pd.DataFrame({"Driver": existing["modelOrder"]}), actual)
+    base = score(pd.DataFrame({"Driver": existing["grid"]}), actual)
+    print(f"[export] R{rnd:>2} {config.race_name} — scoring the published prediction")
+    race = completed_race(season, config, events.get(rnd, {}), existing["model"], existing["modelOrder"],
+                          existing["grid"], _metrics(s, base), with_laps, out, live=True)
+    _write(out / "races" / f"R{rnd:02d}.json", race)
+    return {**s, **{f"baseline_{k}": v for k, v in base.items() if k != "n_drivers"}, "round": rnd,
+            "race": config.race_name, "model": existing["model"], "predicted_order": existing["modelOrder"],
+            "grid_order": existing["grid"], "actual": actual}
+
+
+def _quali_info(season: int, rnd: int) -> dict:
+    try:
+        key = openf1.qualifying_session_key(season, rnd)
+        return openf1.driver_info(key) if key else {}
+    except Exception:
+        return {}
+
+
+def export_upcoming(season: int, rnd: int, out: Path, events: dict) -> bool:
+    """Publish the model's call for a race whose qualifying has run. False if there's no qualifying yet."""
+    config = config_for(season, rnd)
+    try:
+        _, quali = sessions.results(season, rnd, "Q")
+    except Exception:
+        return False
+    print(f"[export] R{rnd:>2} {config.race_name} — qualifying is in, predicting with the live forecast")
+    df = run_prediction(config)
+    if df is None:
+        return False
+    grid = df.sort_values("QualifyingPosition", kind="stable")["Driver"].tolist()
+    race = {**_race_shell(season, config, events.get(rnd, {})), "status": "predicted", "predictedLive": True,
+            "model": config.model_type, "metrics": None, "grid": grid, "modelOrder": df["Driver"].tolist(),
+            "result": [], "entrants": entrants(df, quali, {**_known_colours(out), **_quali_info(season, rnd)}),
+            "forecast": {"rain": round(float(df["RainProbability"].iloc[0]), 2),
+                         "temp": round(float(df["Temperature"].iloc[0]) * 30, 1)}}
+    _write(out / "races" / f"R{rnd:02d}.json", race)
+    _write(out / "predictions" / f"R{rnd:02d}.json", build_prediction_payload(season, config, df))
+    return True
+
+
+# ─── season and index files ────────────────────────────────────────────────────
+
+def rebuild_season(season: int, out: Path, events: dict) -> dict:
+    races = {}
+    for path in sorted((out / "races").glob("R*.json")):
+        race = _read(path)
+        races[race["round"]] = race
+    calendar = []
+    for rnd in season_rounds(season) or sorted(races):
+        race = races.get(rnd)
+        if race is None:
+            config = config_for(season, rnd)
+            race = {**_race_shell(season, config, events.get(rnd, {})), "status": "scheduled", "model": config.model_type,
+                    "metrics": None}
+        calendar.append(race)
+    payload = {
+        "season": season,
+        "aggregate": season_aggregate(calendar),
+        "featured": pick_featured(calendar),
+        "races": [{k: r.get(k) for k in ("round", "name", "short", "locality", "countryCode", "date", "hasSprint",
+                                         "status", "model", "metrics", "circuit")} for r in calendar],
+        "drivers": driver_summaries(calendar),
+        "sources": ["Model results: this project's backtest (pre-race data only)",
+                    "Race results: FastF1 / Jolpica", ATTRIBUTION],
+    }
+    _write(out / "season.json", payload)
+    return payload
+
+
+def rebuild_index(root: Path) -> dict:
+    seasons, upcoming = [], []
+    for path in sorted(root.glob("*/season.json"), reverse=True):
+        s = _read(path)
+        done = sum(r["status"] == "completed" for r in s["races"])
+        seasons.append({"season": s["season"], "rounds": len(s["races"]), "completed": done,
+                        "aggregate": s["aggregate"], "featured": s["featured"]})
+        upcoming += [{"season": s["season"], "round": r["round"], "name": r["name"], "date": r["date"]}
+                     for r in s["races"] if r["status"] == "predicted" and (r["date"] or "") >= date.today().isoformat()]
+    with_results = [s["season"] for s in seasons if s["completed"]]
+    index = {"seasons": seasons, "default": max(with_results) if with_results else None,
+             "next": min(upcoming, key=lambda r: (r["season"], r["round"])) if upcoming else None}
+    _write(root / "seasons.json", index)
+    return index
+
+
+def save_backtest(season: int, rows: list[dict]) -> None:
+    """Merge newly scored rounds into backtest_results/{season}_vs_grid.json."""
+    path = PROJECT_ROOT / "backtest_results" / f"{season}_vs_grid.json"
+    merged = {r["round"]: r for r in (_read(path) or {}).get("races", [])}
+    merged.update({int(r["round"]): r for r in rows})
+    df = pd.DataFrame([merged[k] for k in sorted(merged)])
+    path.write_text(json.dumps({
+        "year": season, "races": df.to_dict(orient="records"), "aggregate": aggregate(df),
         "notes": ["baseline_* scores the qualifying order ('finish where you started')",
-                  "Weather override used: rain_probability=0, T=22°C, humidity=50%, wind=2m/s"],
+                  "Backtests use a neutral dry-day forecast: rain 0%, 22°C, humidity 50%, wind 2 m/s",
+                  "Races predicted live keep the call published before the race"],
     }, indent=1, default=_json_default))
-
+    agg = aggregate(df)
     print("\n" + df[SCALAR_COLUMNS].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
     print(f"\nModel  : rho {agg['mean_spearman_rho']:+.3f}  top3 {agg['mean_top3_hit_rate']:.2f}/3  mae {agg['mean_mae_position']:.2f}")
     print(f"Grid   : rho {agg['baseline_mean_spearman_rho']:+.3f}  top3 {agg['baseline_mean_top3_hit_rate']:.2f}/3  mae {agg['baseline_mean_mae_position']:.2f}")
     print(f"Model beats grid on rho in {agg['races_model_beats_grid']} of {agg['n_races']} races")
-    print(f"✅ Wrote {out} and {backtest_path.relative_to(PROJECT_ROOT)}")
+
+
+# ─── entry points ──────────────────────────────────────────────────────────────
+
+def race_starts(season: int) -> dict[int, datetime]:
+    """Lights-out time (UTC) of every Grand Prix on the calendar."""
+    out = {}
+    for _, r in sessions.race_calendar(season).iterrows():
+        t = r.get("raceTime")
+        t = t if isinstance(t, dtime) else dtime(12, 0)
+        out[int(r["round"])] = datetime.combine(pd.Timestamp(r["raceDate"]).date(), t.replace(tzinfo=t.tzinfo or timezone.utc))
+    return out
+
+
+def _has_result(season: int, rnd: int, attempts: int = 3) -> bool:
+    """True once the race classification is published. Retries: Jolpica throttles bursts."""
+    for i in range(attempts):
+        try:
+            return len(fetch_actual_result(season, rnd)) >= 3
+        except Exception:
+            if i + 1 < attempts:
+                time.sleep(5 * (i + 1))
+    return False
+
+
+def export(season: int, rounds: list[int] | None, with_laps: bool, root: Path) -> None:
+    _enable_fastf1_cache()
+    out = root / str(season)
+    events_list = get_events(season)
+    events = {e["round"]: e for e in events_list}
+    _write(out / "events.json", events_list)
+    now = datetime.now(timezone.utc)
+    starts = race_starts(season)
+    candidates = rounds or [r for r in season_rounds(season) if r in starts and starts[r] <= now + timedelta(days=3)]
+    completed, upcoming = [], []
+    for r in candidates:
+        if r in starts and starts[r] > now:
+            upcoming.append(r)  # predictions are only ever published before lights out
+        elif _has_result(season, r):
+            completed.append(r)
+        else:
+            print(f"⚠️ R{r}: the race has run but its result isn't available yet; skipped")
+    rows = export_completed(season, completed, with_laps, out, events)
+    for r in upcoming:
+        export_upcoming(season, r, out, events)
+    rebuild_season(season, out, events)
+    index = rebuild_index(root)
+    if rows:
+        save_backtest(season, rows)
+    print(f"✅ Wrote {out} (default season on the site: {index['default']}, next predicted race: {index['next']})")
+
+
+def live(season: int, root: Path) -> bool:
+    """Race-weekend update: publish predictions after qualifying, score them after the race.
+
+    Touches only rounds whose state changed, so most runs make no network calls
+    beyond the calendar. Returns True if anything was written.
+    """
+    _enable_fastf1_cache()
+    if not season_rounds(season):
+        print(f"No {season} calendar published yet; nothing to do.")
+        return False
+    out = root / str(season)
+    now = datetime.now(timezone.utc)
+    events = None
+    changed = False
+    for rnd, start in sorted(race_starts(season).items()):
+        if start > now + timedelta(days=3):
+            break
+        existing = _read(out / "races" / f"R{rnd:02d}.json")
+        if existing and existing["status"] == "completed":
+            continue
+        events = events or {e["round"]: e for e in get_events(season)}
+        if start <= now:
+            # Raced (or racing): score it once the classification is out. A call
+            # first made after lights out is never published as a prediction.
+            if _has_result(season, rnd):
+                rows = export_completed(season, [rnd], True, out, events)
+                if rows:
+                    save_backtest(season, rows)
+                    changed = True
+        elif existing is None:
+            changed |= export_upcoming(season, rnd, out, events)
+    if changed:
+        events_list = get_events(season)
+        _write(out / "events.json", events_list)
+        rebuild_season(season, out, {e["round"]: e for e in events_list})
+        rebuild_index(root)
+    print("✅ Site data updated" if changed else "No new qualifying or results; nothing to publish.")
+    return changed
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--season", type=int, default=2025)
+    parser.add_argument("--season", type=int, default=date.today().year)
     parser.add_argument("--rounds", type=lambda s: [int(x) for x in s.split(",") if x.strip()], default=None)
     parser.add_argument("--no-laps", action="store_true", help="Skip lap-by-lap positions (faster, smaller cache)")
-    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "frontend" / "public" / "data")
+    parser.add_argument("--live", action="store_true", help="Only publish what changed since the last run")
+    parser.add_argument("--out", type=Path, default=DATA_ROOT)
     args = parser.parse_args()
-    export(args.season, args.rounds, not args.no_laps, args.out)
+    if args.live:
+        live(args.season, args.out)
+    else:
+        export(args.season, args.rounds, not args.no_laps, args.out)

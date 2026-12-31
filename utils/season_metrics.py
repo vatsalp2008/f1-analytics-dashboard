@@ -9,9 +9,6 @@ comparison run.
 """
 import numpy as np
 
-# DNF / DSQ position encodings used by the FastF1 fetchers.
-DNF_POSITIONS = {19, 20}
-
 # Per-driver multiplier on lap time, keyed by circuit then driver code.
 # Lower = faster at this circuit. Default 1.0 = no track-specific signal.
 TRACK_SPECIALISTS = {
@@ -53,13 +50,17 @@ TRACK_SPECIALISTS = {
 }
 
 
-def calculate_consistency_and_reliability(season_results):
+def calculate_consistency_and_reliability(season_results, not_classified=None):
     """Stability when running + share of races finished, computed per driver.
 
     Args:
-        season_results: dict mapping race name → {driver_code: position}.
-            Positions 19/20 are interpreted as DNF/DSQ and excluded from
-            the consistency std calculation.
+        season_results: dict mapping race name → {driver_code: finishing order}.
+        not_classified: dict mapping race name → set of drivers who retired, were
+            disqualified or didn't start (from the official classification).
+            Those results are excluded from the consistency spread and count
+            against reliability. Finishing order alone can't identify them: a
+            retirement still gets a running-order number, and with 22 cars a
+            classified P19 or P20 is common.
 
     Returns:
         (consistency, reliability) — two dicts mapping driver_code → score.
@@ -67,20 +68,21 @@ def calculate_consistency_and_reliability(season_results):
         reliability = finished_count / total_count, in [0, 1].
         Both default to 0.5 when there's not enough data.
     """
+    not_classified = not_classified or {}
     consistency = {}
     reliability = {}
 
     all_drivers = set().union(*[set(r.keys()) for r in season_results.values()])
 
     for driver in all_drivers:
-        positions = [
-            race[driver]
-            for race in season_results.values()
+        entries = [
+            (race[driver], driver in not_classified.get(name, ()))
+            for name, race in season_results.items()
             if driver in race
         ]
-        finished = [p for p in positions if p not in DNF_POSITIONS]
+        finished = [p for p, out in entries if not out]
 
         consistency[driver] = 1 / (1 + np.std(finished)) if len(finished) > 1 else 0.5
-        reliability[driver] = len(finished) / len(positions) if positions else 0.5
+        reliability[driver] = len(finished) / len(entries) if entries else 0.5
 
     return consistency, reliability

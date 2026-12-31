@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional, TypedDict
 import pandas as pd
 
 from utils.predictor import RaceConfig, run_prediction
-from utils.race_registry import REGISTRY
+from utils.circuits import config_for
 
 
 class PredictionResponse(TypedDict):
@@ -63,17 +63,12 @@ def build_prediction_payload(
 
 def get_prediction(year: int, round_number: int) -> PredictionResponse:
     """Run (or load cached) prediction for one race, return JSON-safe dict."""
-    if year != 2025:
-        raise ValueError(f"Only 2025 is supported, got {year}")
-    if round_number not in REGISTRY:
-        raise KeyError(f"No race config for round {round_number}")
-
     cache = _cache_path(year, round_number)
     if cache.exists():
         with cache.open("rb") as f:
             return pickle.load(f)
 
-    config = REGISTRY[round_number]
+    config = config_for(year, round_number)  # KeyError if the round isn't on the calendar
 
     # Suppress run_prediction's verbose stdout so it doesn't flood uvicorn's
     # log when called from the API.

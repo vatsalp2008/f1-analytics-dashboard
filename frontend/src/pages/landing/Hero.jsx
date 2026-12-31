@@ -2,13 +2,18 @@ import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { countUp, gsap, useGSAP } from '../../utils/motion';
 import { imageUrl } from '../../utils/data-source';
-import { FEATURED_ROUND, SEASON } from '../../utils/race-format';
+import { formatDay } from '../../utils/race-format';
 import { ArrowRight, ArrowUpRight } from '../../components/rosso/Icons';
 
-export default function Hero({ season, ready, reduced }) {
+export default function Hero({ season, index, ready, reduced }) {
   const ref = useRef(null);
+  const year = season.season;
   const lec = season.drivers.LEC;
   const ham = season.drivers.HAM;
+  const done = season.aggregate?.races || 0;
+  const total = season.races.length;
+  const next = index?.next?.season === year ? index.next : null;
+  const callTo = `/race/${year}/${next?.round ?? season.featured}`;
 
   useGSAP(() => {
     if (!ready || reduced) return;
@@ -32,24 +37,30 @@ export default function Hero({ season, ready, reduced }) {
       <div className="hero-media"><img src={imageUrl('img/hero-suzuka.webp')} alt="Lewis Hamilton's Ferrari at Suzuka, 2025" fetchPriority="high" /></div>
       <div className="hero-shade" />
       <div className="hero-copy wrap">
-        <div className="tags"><span className="chip red">Fan edition</span><span className="chip">#16 · #44</span><span className="chip">{SEASON}</span></div>
+        <div className="tags"><span className="chip red">Fan edition</span><span className="chip">#16 · #44</span><span className="chip">{year}</span></div>
         <h1>
           <span className="line"><span>Can a model call</span></span>
           <span className="line"><span><em>Ferrari&apos;s</em> Sunday?</span></span>
         </h1>
         <p className="lead">
-          Follow Leclerc and Hamilton through all {season.aggregate.races} races of {SEASON}, then try to call the podium
-          before the model, and before the starting grid, does.
+          {done === total
+            ? <>Follow Leclerc and Hamilton through all {total} races of {year}, then try to call the podium before the model, and before the starting grid, does.</>
+            : <>Follow Leclerc and Hamilton through {year}: {done} of {total} races run so far. Call each podium before the model, and before the starting grid, does.</>}
         </p>
         <div className="cta-row">
-          <Link className="btn btn-red" to={`/race/${SEASON}/${FEATURED_ROUND}`}>Make your Ferrari call <ArrowRight /></Link>
+          {(next || season.featured) && (
+            <Link className="btn btn-red" to={callTo}>{next ? `Call the ${next.name.replace(' Grand Prix', ' GP')}` : 'Make your Ferrari call'} <ArrowRight /></Link>
+          )}
           <a className="btn btn-glass" href="#season">See the season <ArrowUpRight /></a>
         </div>
-        <div className="stats">
-          <div className="stat glass"><b><span data-count={lec.podiums}>{lec.podiums}</span></b><small>Leclerc podiums</small></div>
-          <div className="stat glass"><b><span className="u">P</span><span data-count={lec.avgFinish} data-dec="2">{lec.avgFinish.toFixed(2)}</span></b><small>Leclerc avg finish</small></div>
-          <div className="stat glass"><b><span className="u">P</span><span data-count={ham.avgFinish} data-dec="2">{ham.avgFinish.toFixed(2)}</span></b><small>Hamilton avg finish</small></div>
-        </div>
+        {next && <p className="next-up"><span className="chip yellow">Model&apos;s call is in</span> {next.name}, {formatDay(next.date)}: pick your podium before the lights go out.</p>}
+        {lec && ham && (
+          <div className="stats">
+            <div className="stat glass"><b><span data-count={lec.podiums + ham.podiums}>{lec.podiums + ham.podiums}</span></b><small>Ferrari podiums</small></div>
+            <div className="stat glass"><b><span className="u">P</span><span data-count={lec.avgFinish} data-dec="2">{lec.avgFinish.toFixed(2)}</span></b><small>Leclerc avg finish</small></div>
+            <div className="stat glass"><b><span className="u">P</span><span data-count={ham.avgFinish} data-dec="2">{ham.avgFinish.toFixed(2)}</span></b><small>Hamilton avg finish</small></div>
+          </div>
+        )}
       </div>
     </section>
   );

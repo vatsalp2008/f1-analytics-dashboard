@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -59,13 +59,39 @@ def get(endpoint: str, **params) -> list[dict]:
 
 
 @lru_cache(maxsize=None)
-def race_session_key(year: int, event_name: str) -> int | None:
-    """OpenF1 session_key of a Grand Prix race, matched on the race date FastF1 reports."""
-    race_day = sessions.race_day(year, event_name)
+def race_session_key(year: int, round_or_name) -> int | None:
+    """OpenF1 session_key of a Grand Prix race, matched on the race date FastF1 reports.
+
+    OpenF1 dates are UTC, FastF1's are local, so a Saturday-night race (Las
+    Vegas) is a day apart; take the closest session within a day. Cancelled
+    races (2026 Bahrain and Saudi Arabia) still appear in OpenF1 but never
+    match a calendar date.
+    """
+    race_day = date.fromisoformat(sessions.race_day(year, round_or_name))
+    best = None
     for s in get("sessions", year=year, session_name="Race"):
-        if str(s.get("date_start", ""))[:10] == race_day:
-            return int(s["session_key"])
-    return None
+        try:
+            gap = abs((date.fromisoformat(str(s.get("date_start", ""))[:10]) - race_day).days)
+        except ValueError:
+            continue
+        if gap <= 1 and (best is None or gap < best[0]):
+            best = (gap, int(s["session_key"]))
+    return best[1] if best else None
+
+
+@lru_cache(maxsize=None)
+def qualifying_session_key(year: int, round_or_name) -> int | None:
+    """OpenF1 session_key of the Grand Prix qualifying (usually the day before the race)."""
+    race_day = date.fromisoformat(sessions.race_day(year, round_or_name))
+    best = None
+    for s in get("sessions", year=year, session_name="Qualifying"):
+        try:
+            gap = (race_day - date.fromisoformat(str(s.get("date_start", ""))[:10])).days
+        except ValueError:
+            continue
+        if -1 <= gap <= 3 and (best is None or abs(gap - 1) < best[0]):
+            best = (abs(gap - 1), int(s["session_key"]))
+    return best[1] if best else None
 
 
 @lru_cache(maxsize=None)

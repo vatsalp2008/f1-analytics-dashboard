@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utils.backtest import aggregate, score  # noqa: E402
 from utils.season_metrics import calculate_consistency_and_reliability  # noqa: E402
-from utils.predictor import compute_season_metrics  # noqa: E402
+from utils.predictor import compute_season_metrics, finishing_positions  # noqa: E402
 from scripts.export_site_data import driver_summaries  # noqa: E402
 
 DRIVERS = ["VER", "NOR", "LEC", "PIA", "HAM", "RUS"]
@@ -65,12 +65,39 @@ def test_aggregate_compares_model_with_grid():
 
 
 def test_consistency_excludes_dnfs_and_reliability_counts_them():
-    season = {"A": {"VER": 1, "HAM": 19}, "B": {"VER": 1, "HAM": 5}, "C": {"VER": 1, "HAM": 5}}
-    consistency, reliability = calculate_consistency_and_reliability(season)
+    season = {"A": {"VER": 1, "HAM": 14}, "B": {"VER": 1, "HAM": 5}, "C": {"VER": 1, "HAM": 5}}
+    consistency, reliability = calculate_consistency_and_reliability(season, {"A": {"HAM"}})
     assert consistency["VER"] == 1.0  # std 0 -> 1 / (1 + 0)
-    assert consistency["HAM"] == 1.0  # the DNF (P19) is excluded from the spread
+    assert consistency["HAM"] == 1.0  # the retirement (running order 14) is excluded from the spread
     assert reliability["HAM"] == pytest.approx(2 / 3)
     assert reliability["VER"] == 1.0
+
+
+def test_classified_p19_and_p20_in_a_22_car_race_are_not_dnfs():
+    race = {f"D{i:02d}": i for i in range(1, 23)}
+    consistency, reliability = calculate_consistency_and_reliability(
+        {"A": race, "B": race}, {"A": {"D21", "D22"}, "B": {"D22"}})
+    assert reliability["D19"] == reliability["D20"] == 1.0
+    assert reliability["D21"] == pytest.approx(0.5)
+    assert reliability["D22"] == 0.0
+
+
+def test_finishing_positions_reads_the_official_classification():
+    results = pd.DataFrame({
+        "Abbreviation": ["ANT", "BOT", "PER", "STR"],
+        "Position": [1, 19, 20, 21],
+        "ClassifiedPosition": ["1", "19", "20", "R"],
+    })
+    positions, out = finishing_positions(results)
+    assert positions == {"ANT": 1, "BOT": 19, "PER": 20, "STR": 21}
+    assert out == {"STR"}
+
+
+def test_recent_form_scales_with_field_size():
+    races = {"A": {f"D{i:02d}": i for i in range(1, 23)}}
+    form = compute_season_metrics(races, {})["recent_form"]
+    assert form["D01"] == pytest.approx(22)  # 23 - P1
+    assert form["D22"] == pytest.approx(1)
 
 
 def test_momentum_sign_rewards_improvement():

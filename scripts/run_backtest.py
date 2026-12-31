@@ -1,4 +1,4 @@
-"""CLI: backtest the prediction pipeline against actual 2025 race results.
+"""CLI: backtest the prediction pipeline against actual race results (any season).
 
 Usage:
     python scripts/run_backtest.py [year] [--rounds 1,2,3] [--out path.json] [--verbose]

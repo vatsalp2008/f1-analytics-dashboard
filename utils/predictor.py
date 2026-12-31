@@ -26,15 +26,40 @@ LAPS_ONLY = dict(laps=True, telemetry=False, weather=False, messages=False)
 
 POINTS = {1: 25, 2: 18, 3: 15, 4: 12, 5: 10, 6: 8, 7: 6, 8: 4, 9: 2, 10: 1}
 SPRINT_POINTS = {1: 8, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1}
-DNF_DSQ_POSITIONS = {19, 20}
+
+
+def is_classified(row) -> bool:
+    """True if the driver was officially classified (ClassifiedPosition is a number).
+
+    Retirements, disqualifications and non-starters get a letter (R, D, W…).
+    Their `Position` is still a running-order number, so it can't tell a
+    classified P19 from a retirement: in a 22-car field it often doesn't.
+    """
+    return str(row.get("ClassifiedPosition", "")).strip().isdigit()
+
+
+def finishing_positions(results: pd.DataFrame) -> tuple[dict[str, int], set[str]]:
+    """({driver: finishing order}, {drivers not classified}) for one race session."""
+    positions: dict[str, int] = {}
+    not_classified: set[str] = set()
+    field = len(results)
+    for _, d in results.iterrows():
+        code = d.get("Abbreviation")
+        if pd.isna(code):
+            continue
+        pos = d.get("Position")
+        positions[code] = int(pos) if pd.notna(pos) and pos != "" else field
+        if not is_classified(d):
+            not_classified.add(code)
+    return positions, not_classified
 
 
 @dataclass
 class RaceConfig:
     """Per-race configuration. Defaults match a typical permanent-circuit GP."""
-    round_number: int            # 1-24
+    round_number: int            # round in its season
     race_name: str               # display name e.g. "Australian Grand Prix"
-    fastf1_name: str             # what fastf1.get_session expects, e.g. "Australia"
+    fastf1_name: str             # place name, for logs (e.g. "Melbourne")
     lat: float
     lon: float
     circuit_key: str = ""        # key into TRACK_SPECIALISTS; "" if no entry yet
@@ -45,6 +70,11 @@ class RaceConfig:
     max_positions_lost: int = 12
     model_type: str = "gbm"      # "gbm" or "xgboost"
     historical_year: int = 2024  # year for sector-time training data
+    season: int = 2025
+    circuit_id: str = ""         # Jolpica circuitId, e.g. "monaco"
+    historical_round: Optional[int] = None  # same circuit's round in historical_year (None: not raced there)
+    outline_id: str = ""         # bacinger/f1-circuits id for the site's track outline
+    race_date: str = ""          # ISO date of the Grand Prix (weather forecast target)
 
 
 # ─── FastF1 cache ──────────────────────────────────────────────────────────────
@@ -56,37 +86,30 @@ def _enable_fastf1_cache():
 
 # ─── Data fetching ─────────────────────────────────────────────────────────────
 
-def fetch_completed_races(up_to_round: int) -> dict:
-    """Fetch 2025 races from round 1 to (up_to_round - 1).
+def fetch_completed_races(up_to_round: int, season: int = 2025) -> dict:
+    """Fetch the season's races from round 1 to (up_to_round - 1).
 
     Results come from FastF1 (Ergast/Jolpica backend), loaded once per process
     via utils.sessions to stay under FastF1's 500-requests-per-hour limit.
     """
     if up_to_round <= 1:
         # Round 1: nothing to fetch
-        return {"season_results": {}, "sprint_results": {}, "driver_standings": {}}
+        return {"season_results": {}, "sprint_results": {}, "driver_standings": {}, "not_classified": {}}
 
     print(f"🔄 Fetching races 1..{up_to_round - 1}")
     season_results = {}
     sprint_results = {}
+    not_classified = {}
 
     for race_num in range(1, up_to_round):
         try:
-            event, race_results = sessions.results(2025, race_num, "R")
-            race_name = event.EventName.replace(" Grand Prix", "")
-            results = {}
-            for _, driver in race_results.iterrows():
-                if pd.isna(driver.get("Abbreviation")):
-                    continue
-                pos = driver.get("Position")
-                if pd.isna(pos) or pos == "":
-                    pos = 20 if "Disqualified" in str(driver.get("Status", "")) else 19
-                results[driver["Abbreviation"]] = int(pos)
-            season_results[race_name] = results
+            event, race_results = sessions.results(season, race_num, "R")
+            race_name = f"R{race_num:02d} {event.EventName.replace(' Grand Prix', '')}"
+            season_results[race_name], not_classified[race_name] = finishing_positions(race_results)
             print(f"  ✅ R{race_num}: {race_name}")
 
             try:
-                _, sprint_results_df = sessions.results(2025, race_num, "Sprint")
+                _, sprint_results_df = sessions.results(season, race_num, "Sprint")
                 s_results = {}
                 for _, d in sprint_results_df.iterrows():
                     if pd.notna(d.get("Abbreviation")) and pd.notna(d.get("Position")):
@@ -112,13 +135,14 @@ def fetch_completed_races(up_to_round: int) -> dict:
         "season_results": season_results,
         "sprint_results": sprint_results,
         "driver_standings": standings,
+        "not_classified": not_classified,
     }
 
 
 def fetch_qualifying(config: RaceConfig) -> Optional[pd.DataFrame]:
     """Pull actual qualifying via FastF1. Returns None if unavailable."""
     try:
-        _, quali = sessions.results(2025, config.round_number, "Q")
+        _, quali = sessions.results(config.season, config.round_number, "Q")
         rows = []
         for _, r in quali.iterrows():
             if pd.isna(r.get("Abbreviation")):
@@ -137,6 +161,7 @@ def fetch_qualifying(config: RaceConfig) -> Optional[pd.DataFrame]:
             })
         if not rows:
             return None
+        rows += missing_qualifiers(config, rows)
         df = pd.DataFrame(rows).sort_values("QualifyingPosition").reset_index(drop=True)
         print(f"  ✅ Qualifying: {len(df)} drivers")
         return df
@@ -145,12 +170,41 @@ def fetch_qualifying(config: RaceConfig) -> Optional[pd.DataFrame]:
         return None
 
 
+def missing_qualifiers(config: RaceConfig, rows: list[dict]) -> list[dict]:
+    """Entrants with no qualifying result (crashed out, no time set), placed at the back of the grid.
+
+    Jolpica lists only drivers who set a time (2026 Australia: 19 of 22, with
+    Verstappen then finishing P6), so the entry list comes from OpenF1's
+    qualifying session, known before the race.
+    """
+    try:
+        key = openf1.qualifying_session_key(config.season, config.round_number)
+        entry_list = openf1.driver_info(key) if key else {}
+    except Exception as exc:
+        print(f"  ⚠️ OpenF1 entry list unavailable: {str(exc)[:60]}")
+        return []
+    have = {r["Driver"] for r in rows}
+    times = [r["QualifyingTime"] for r in rows if r["QualifyingTime"] is not None]
+    slowest = max(times) if times else None
+    extra = []
+    for code in sorted(c for c in entry_list if c not in have):
+        extra.append({
+            "Driver": code,
+            "DriverFullName": entry_list[code].get("name") or code,
+            "QualifyingTime": slowest + 1.0 + 0.1 * len(extra) if slowest else None,
+            "QualifyingPosition": len(rows) + len(extra) + 1,
+        })
+    if extra:
+        print(f"  ➕ No qualifying time, starting at the back: {', '.join(r['Driver'] for r in extra)}")
+    return extra
+
+
 def fetch_sprint_for_round(config: RaceConfig) -> dict:
     """Pull this round's sprint result if applicable."""
     if not config.has_sprint:
         return {}
     try:
-        _, sprint = sessions.results(2025, config.round_number, "Sprint")
+        _, sprint = sessions.results(config.season, config.round_number, "Sprint")
         results = {}
         for _, d in sprint.iterrows():
             if pd.notna(d.get("Abbreviation")) and pd.notna(d.get("Position")):
@@ -167,8 +221,12 @@ def fetch_historical_lap_times(config: RaceConfig) -> Optional[pd.Series]:
     Lap data comes from OpenF1 (F1's own timing archive now needs an F1 TV
     login, see utils/openf1.py); FastF1 is the fallback for warm caches.
     """
+    target = config.historical_round or config.fastf1_name
+    if config.circuit_id and config.historical_round is None:
+        print(f"  ℹ️ No {config.historical_year} race at this circuit")
+        return None
     try:
-        key = openf1.race_session_key(config.historical_year, config.fastf1_name)
+        key = openf1.race_session_key(config.historical_year, target)
         if key is not None:
             means = openf1.mean_lap_times(key)
             if not means.empty:
@@ -176,7 +234,7 @@ def fetch_historical_lap_times(config: RaceConfig) -> Optional[pd.Series]:
     except Exception as exc:
         print(f"  ⚠️ OpenF1 {config.historical_year} lap fetch failed: {str(exc)[:60]}")
     try:
-        session = fastf1.get_session(config.historical_year, config.fastf1_name, "R")
+        session = fastf1.get_session(config.historical_year, target, "R")
         session.load(**LAPS_ONLY)
         laps = session.laps[["Driver", "LapTime"]].copy().dropna()
         if laps.empty:
@@ -190,8 +248,12 @@ def fetch_historical_lap_times(config: RaceConfig) -> Optional[pd.Series]:
 
 # ─── Metrics ───────────────────────────────────────────────────────────────────
 
-def compute_season_metrics(season_results: dict, sprint_results: dict) -> dict:
-    """Compute season_average / recent_form / sprint_average / momentum / consistency / reliability."""
+def compute_season_metrics(season_results: dict, sprint_results: dict, not_classified: Optional[dict] = None) -> dict:
+    """Compute season_average / recent_form / sprint_average / momentum / consistency / reliability.
+
+    `not_classified` ({race: {driver, ...}}) marks retirements and DSQs for the
+    reliability score; recent form is scored against the actual field size.
+    """
     if not season_results:
         return {k: {} for k in (
             "season_average", "recent_form", "sprint_average",
@@ -205,6 +267,7 @@ def compute_season_metrics(season_results: dict, sprint_results: dict) -> dict:
     season_average = {d: float(np.mean(p)) for d, p in driver_positions.items()}
 
     races = list(season_results.keys())
+    field = max(len(r) for r in season_results.values())
     recent = races[-5:]
     weights = np.exp(np.linspace(0, 1, len(recent)))
     weights /= weights.sum()
@@ -217,7 +280,7 @@ def compute_season_metrics(season_results: dict, sprint_results: dict) -> dict:
                 positions.append(season_results[r][d])
                 w.append(weights[i])
         if positions:
-            recent_form[d] = 21 - float(np.average(positions, weights=w))
+            recent_form[d] = field + 1 - float(np.average(positions, weights=w))
 
     sprint_perf = {}
     for results in sprint_results.values():
@@ -235,7 +298,7 @@ def compute_season_metrics(season_results: dict, sprint_results: dict) -> dict:
         else:
             momentum[d] = 0.0
 
-    consistency, reliability = calculate_consistency_and_reliability(season_results)
+    consistency, reliability = calculate_consistency_and_reliability(season_results, not_classified)
 
     return {
         "season_average": season_average,
@@ -264,21 +327,21 @@ def run_prediction(
     `model_override` ("gbm" or "xgboost") forces the regression model
     regardless of what the config specifies. Used by the model-sweep backtest.
     """
-    print(f"\n🏁 2025 {config.race_name.upper()} 🏁")
+    print(f"\n🏁 {config.season} {config.race_name.upper()} 🏁")
     print("=" * 70)
-    print(f"Round {config.round_number} of 24" + ("  🏃 Sprint weekend" if config.has_sprint else ""))
+    print(f"Round {config.round_number}" + ("  🏃 Sprint weekend" if config.has_sprint else ""))
     print("=" * 70)
 
     _enable_fastf1_cache()
 
-    print("\n📡 Loading 2025 season data...")
-    season_data = fetch_completed_races(config.round_number)
+    print(f"\n📡 Loading {config.season} season data...")
+    season_data = fetch_completed_races(config.round_number, config.season)
     season_results = season_data["season_results"]
     sprint_results = season_data["sprint_results"]
     standings = season_data["driver_standings"]
 
     print("\n📊 Computing season metrics...")
-    metrics = compute_season_metrics(season_results, sprint_results)
+    metrics = compute_season_metrics(season_results, sprint_results, season_data["not_classified"])
     if standings:
         leader, pts = max(standings.items(), key=lambda x: x[1])
         print(f"  Championship leader: {leader} ({pts} pts)")
@@ -288,7 +351,7 @@ def run_prediction(
         print(f"\n🌤️ Weather override (backtest): {weather['temperature']:.1f}°C, rain {weather['rain_probability']*100:.0f}%")
     else:
         print("\n🌤️ Fetching weather forecast...")
-        weather = fetch_race_day_weather(lat=config.lat, lon=config.lon)
+        weather = fetch_race_day_weather(lat=config.lat, lon=config.lon, race_date=config.race_date or None)
         print(f"  Temperature: {weather['temperature']:.1f}°C  |  Rain: {weather['rain_probability']*100:.0f}%")
 
     print("\n🏎️ Fetching qualifying...")
@@ -306,11 +369,13 @@ def run_prediction(
 
     # ── Feature engineering ─────────────────────────────────────────────────
     specialists = TRACK_SPECIALISTS.get(config.circuit_key, {})
+    # Defaults for drivers with no history yet, scaled to the field (20 cars in 2025, 22 from 2026).
+    field = len(qualifying)
 
-    qualifying["SeasonAverage"] = qualifying["Driver"].map(metrics["season_average"]).fillna(15)
-    qualifying["RecentForm"] = qualifying["Driver"].map(metrics["recent_form"]).fillna(10)
-    qualifying["SprintAverage"] = qualifying["Driver"].map(metrics["sprint_average"]).fillna(15)
-    qualifying["SprintPosition"] = qualifying["Driver"].map(sprint_pos).fillna(20)
+    qualifying["SeasonAverage"] = qualifying["Driver"].map(metrics["season_average"]).fillna(0.75 * field)
+    qualifying["RecentForm"] = qualifying["Driver"].map(metrics["recent_form"]).fillna(field / 2)
+    qualifying["SprintAverage"] = qualifying["Driver"].map(metrics["sprint_average"]).fillna(0.75 * field)
+    qualifying["SprintPosition"] = qualifying["Driver"].map(sprint_pos).fillna(field)
     qualifying["Momentum"] = qualifying["Driver"].map(metrics["momentum"]).fillna(0)
     qualifying["Consistency"] = qualifying["Driver"].map(metrics["consistency"]).fillna(0.5)
     qualifying["Reliability"] = qualifying["Driver"].map(metrics["reliability"]).fillna(0.5)
@@ -406,7 +471,7 @@ def run_prediction(
     print("\n📋 PREDICTED RACE ORDER:")
     print("-" * 80)
     print(f"{'Pos':<4} {'Driver':<8} {'Name':<22} {'Grid':<6} {'Δ':<5} {'Form':>6}")
-    for i in range(min(20, len(final))):
+    for i in range(len(final)):
         r = final.iloc[i]
         change = int(r["QualifyingPosition"] - (i + 1))
         sym = f"↑{change}" if change > 0 else f"↓{abs(change)}" if change < 0 else "→"

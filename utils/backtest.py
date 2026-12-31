@@ -1,4 +1,4 @@
-"""Backtest the 2025 prediction pipeline against actual race results.
+"""Backtest the prediction pipeline against actual race results, for any season.
 
 Public API:
 - fetch_actual_result(year, round_number) -> dict[abbrev, position]
@@ -17,8 +17,8 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 from . import sessions
-from .predictor import _enable_fastf1_cache, run_prediction
-from .race_registry import REGISTRY, get_config
+from .circuits import config_for, season_rounds
+from .predictor import _enable_fastf1_cache, finishing_positions, run_prediction
 
 
 # Neutral "no weather influence" for backtests on past races. The Open-Meteo
@@ -35,22 +35,13 @@ BACKTEST_WEATHER: dict[str, float] = {
 
 
 def fetch_actual_result(year: int, round_number: int) -> dict[str, int]:
-    """Return {driver_abbrev: finishing_position} for one race.
+    """Return {driver_abbrev: finishing order} for one race (retirements keep their running-order place).
 
-    Mirrors the extractor used inside fetch_completed_races (predictor.py:72-78):
-    DNF → 19, DSQ → 20. Raises if the session isn't available.
+    Raises if the session isn't available.
     """
     _enable_fastf1_cache()
     _, race = sessions.results(year, round_number, "R")
-    result: dict[str, int] = {}
-    for _, driver in race.iterrows():
-        if pd.isna(driver.get("Abbreviation")):
-            continue
-        pos = driver.get("Position")
-        if pd.isna(pos) or pos == "":
-            pos = 20 if "Disqualified" in str(driver.get("Status", "")) else 19
-        result[driver["Abbreviation"]] = int(pos)
-    return result
+    return finishing_positions(race)[0]
 
 
 def score(predicted_df: pd.DataFrame, actual: dict[str, int]) -> dict[str, float]:
@@ -130,8 +121,7 @@ def aggregate(df: pd.DataFrame) -> dict[str, float]:
 def _race_was_run(year: int, round_number: int) -> bool:
     """True if the round's race session has finishing positions available."""
     try:
-        actual = fetch_actual_result(year, round_number)
-        return any(p <= 18 for p in actual.values())
+        return len(fetch_actual_result(year, round_number)) >= 3
     except Exception:
         return False
 
@@ -145,8 +135,8 @@ def backtest_year(
 ) -> pd.DataFrame:
     """Backtest all completed rounds of `year`.
 
-    If `rounds` is None, auto-detect: iterate the registry's rounds in order
-    and stop at the first one that hasn't been run.
+    If `rounds` is None, auto-detect: iterate the season calendar in order
+    and stop at the first round that hasn't been run.
 
     `quiet=True` suppresses run_prediction's verbose stdout — only summary
     lines from this module are printed.
@@ -161,13 +151,9 @@ def backtest_year(
     Each race is also scored against a "finish where you started" baseline
     (the qualifying order), so the model can be compared with the obvious guess.
     """
-    if year != 2025:
-        # The registry only knows 2025 configs right now. Easy to extend later.
-        raise NotImplementedError("Backtest currently only supports 2025")
-
     if rounds is None:
         rounds = []
-        for r in sorted(REGISTRY.keys()):
+        for r in season_rounds(year):
             if _race_was_run(year, r):
                 rounds.append(r)
             else:
@@ -175,7 +161,7 @@ def backtest_year(
 
     rows = []
     for r in rounds:
-        config = get_config(r)
+        config = config_for(year, r)
         print(f"[backtest] R{r:>2} {config.fastf1_name} — fetching actual...")
         try:
             actual = fetch_actual_result(year, r)

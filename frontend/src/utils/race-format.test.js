@@ -1,4 +1,4 @@
-import { bestOf, finishClass, finishLabel, formatDay, isClassified, pad2 } from './race-format';
+import { bestOf, finishClass, finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers, seasonPath } from './race-format';
 
 describe('race-format', () => {
   it('pads round numbers', () => {
@@ -36,5 +36,21 @@ describe('race-format', () => {
     expect(bestOf(rounds, 1)).toBe(8);
     expect(bestOf(rounds, 2)).toBe(99);
     expect(bestOf(rounds, 3)).toBe(99);
+  });
+
+  it('links the default season to the home page and others to /season/:year', () => {
+    expect(seasonPath(2026, 2026)).toBe('/');
+    expect(seasonPath(2025, 2026)).toBe('/season/2025');
+  });
+
+  it('uses the entry list for races that have not run yet', () => {
+    expect(raceDrivers({ result: [{ code: 'LEC' }], entrants: [] })).toEqual([{ code: 'LEC' }]);
+    expect(raceDrivers({ result: [], entrants: [{ code: 'HAM' }] })).toEqual([{ code: 'HAM' }]);
+    expect(raceDrivers(null)).toEqual([]);
+  });
+
+  it('describes a grid slot, including drivers who are not on it', () => {
+    expect(gridSlot(['NOR', 'LEC'], 'LEC')).toBe('P2');
+    expect(gridSlot(['NOR', 'LEC'], 'HAM')).toBe('not on the grid');
   });
 });

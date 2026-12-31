@@ -29,6 +29,7 @@ function getJSON(path) {
   return cache.get(url);
 }
 
+export const loadSeasons = () => getJSON('data/seasons.json');
 export const loadSeason = (season) => getJSON(`data/${season}/season.json`);
 export const loadRace = (season, round) => getJSON(`data/${season}/races/R${String(round).padStart(2, '0')}.json`);
 export const loadCredits = () => getJSON('img/credits.json');
