@@ -80,6 +80,7 @@ npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
 f1env/bin/python scripts/fetch_photos.py       # licensed photos -> frontend/public/img (+ credits.json)
+f1env/bin/python -I scripts/fetch_driver_photos.py  # a face for every driver -> frontend/public/img/drivers
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
 f1env/bin/python scripts/export_site_data.py --season 2026
 
@@ -144,6 +145,9 @@ desktop/            legacy Arcade replay GUI
 - Circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT)
 - Photos: Wikimedia Commons, CC BY / CC BY-SA — authors and licences in `frontend/public/img/credits.json`
   and in the site footer
+- Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
+  CC0, cropped around the face with Apple's Vision framework — credits in `frontend/public/img/drivers/credits.json`
+  and in the footer
 - Weather forecasts: [Open-Meteo](https://open-meteo.com)
 - Replay viewer: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) by Tom Shaw
 - Layout inspiration: Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble

@@ -46,6 +46,12 @@ test('landing page shows the season, the all-races table and the Ferrari drivers
   expect(await rows.count()).toBeGreaterThanOrEqual(20);
   await expect(page.locator('#drivers')).toContainText('Leclerc');
   await expect(page.locator('#drivers')).toContainText('Hamilton');
+  // Every card shows the driver's face.
+  const leclerc = page.locator('#drivers img.face[alt="Charles Leclerc"]');
+  await bringIntoView(leclerc);
+  await expect(leclerc).toBeVisible();
+  await expect(page.locator('#drivers img.face[alt="Lewis Hamilton"]')).toBeVisible();
+  expect(await leclerc.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('footer')).toContainText('Unofficial fan project');
   await expectNoHorizontalOverflow(page);
 });
@@ -142,6 +148,7 @@ test('your driver is highlighted across the site', async ({ page }) => {
   await pick.click();
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.dcard.fav')).toContainText('Norris');
+  await expect(page.locator('.dcard.fav img.face')).toHaveAttribute('alt', 'Lando Norris');
   await page.goto('race/2026/23');
   await expect(page.locator('.gslot.fav')).toContainText('NOR');
   await expect(page.locator('.gslot.fav')).toHaveCount(1);

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { loadCredits } from '../../utils/data-source';
+import { loadCredits, loadDriverPhotos } from '../../utils/data-source';
 
 export default function Footer() {
   const [credits, setCredits] = useState([]);
+  const [portraits, setPortraits] = useState([]);
   useEffect(() => { loadCredits().then(setCredits).catch(() => setCredits([])); }, []);
+  useEffect(() => { loadDriverPhotos().then((p) => setPortraits(Object.values(p))).catch(() => setPortraits([])); }, []);
 
   return (
     <footer className="foot">
@@ -32,6 +34,18 @@ export default function Footer() {
                 </li>
               ))}
             </ul>
+            {portraits.length > 0 && (
+              <details className="portraits">
+                <summary>Driver portraits · {portraits.length} photos, cropped</summary>
+                <ul>
+                  {portraits.map((c) => (
+                    <li key={c.code}>
+                      {c.name}: {c.author}, {c.licenseUrl ? <a href={c.licenseUrl}>{c.license}</a> : c.license} · <a href={c.source}>source</a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </div>
         </div>
         <p className="disclaimer">
