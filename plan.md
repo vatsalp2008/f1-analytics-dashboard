@@ -14,12 +14,27 @@ tracks what has been built and what could come next.
   [utils/circuits.py](utils/circuits.py), keyed by Jolpica circuitId (replaces the 24 `races/*.py` files).
   Retirements and DSQs come from the official classification, so a 22-car grid (2026) is handled.
   Drivers with no qualifying time are placed at the back instead of dropped.
-- **The site.** Ferrari fan edition: landing page, season switcher (2025, 2026), five-step race page,
-  favourite-driver highlighting, all-races table, season-by-season comparison with the grid.
+- **Replay data.** Where every car was, twice a second, in all 47 races of 2025 and 2026, from OpenF1, with the feed's
+  faults repaired. No F1 TV login needed.
+- **Your team's garage.** The site's new front: choose a team and a driver, then a dashboard in the team's colours with
+  a 3D race replay, a podium to call, a title calculator, a daily challenge, news, the next session, form and best
+  moments. The Ferrari home page it replaces is in the git history.
 - **Live predictions.** `.github/workflows/race-weekend.yml` publishes the model's call after qualifying (with
   the live forecast) and scores that published call after the race, then redeploys.
 - **Tests and CI.** pytest, Vitest and Playwright smoke tests (desktop, phone, reduced motion) on every pull
   request; GitHub Pages deploy from `main`.
+
+## The redesign, in progress
+
+Each step is a pull request into `next`. The live site doesn't change until `next` is merged into `main`.
+
+1. **Replay page**: a race picker with your team's results, pit stops and tyres, a timeline with markers to jump to,
+   keyboard controls. Replaces the telemetry replay page, which needs F1's timing archive (F1 TV login).
+2. **Predict**: the race page in the new design, starting from the qualifying stats, plus "How good is the model?" with
+   every race scored.
+3. **Play**: the title calculator and the daily challenge as full pages, with links to share a result.
+4. **Launch** on Cloudflare, with the old address redirecting.
+5. **A driving game** on the same 3D tracks.
 
 ## Next ideas, ranked by value
 
@@ -27,7 +42,5 @@ tracks what has been built and what could come next.
    grid instead of a lap time; use sprint and long-run practice pace (OpenF1 has practice laps); per-season
    retuning after a rule reset.
 2. **Accuracy story page.** A scroll-told `/accuracy` page (easy races, chaos races, model vs grid by season).
-3. **Replay on OpenF1.** The telemetry replay still needs F1's timing archive (F1 TV login). OpenF1's
-   `location` and `car_data` endpoints could drive it instead, which would also let it run on the hosted site.
-4. **Track specialists from data.** `utils/track_specialists.py` regressed the backtest; a softer, recency-weighted
+3. **Track specialists from data.** `utils/track_specialists.py` regressed the backtest; a softer, recency-weighted
    version might not.
