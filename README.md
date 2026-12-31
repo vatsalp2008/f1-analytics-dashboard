@@ -1,175 +1,111 @@
-# 🏎️ F1 Analytics Dashboard
+# F1 Analytics: can a model call Ferrari's Sunday?
 
-Machine-learning race predictions **+** interactive telemetry replay for the 2025 Formula 1 season, in a single project.
+A machine-learning race predictor, replayed against every Grand Prix of the 2025 Formula 1 season,
+wrapped in a Ferrari-themed fan site where you call the podium before the model does.
 
-[![Python](https://img.shields.io/badge/Python-3.9%2B-blue)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev/)
-[![FastF1](https://img.shields.io/badge/FastF1-3.6-red)](https://github.com/theOehrly/Fast-F1)
-[![scikit-learn](https://img.shields.io/badge/sklearn-1.7-orange)](https://scikit-learn.org/)
+> Unofficial fan project. Not affiliated with, endorsed by or connected to Formula 1, the FIA or Scuderia Ferrari.
 
-## What it does
+## What's here
 
-Three things, in one repo:
+- **The site** (React + Vite, static): a landing page (Hamilton at Suzuka, Ferrari's season race by race, a
+  real "heart vs model" replay of Monaco, every race scored, #16 / #44 driver cards) and a five-step **race page**
+  for each round: starting grid → your podium pick → the model's call → what happened → the score
+  (you vs the model vs simply copying the grid), with a lap-by-lap position chart.
+- **The model** (`utils/predictor.py`): per race, a gradient-boosted regressor (scikit-learn GBM or XGBoost)
+  over 16 inputs — qualifying time and position, season average, recent form, momentum, sprint result,
+  consistency, reliability, championship points, a track-specialist rating, start-position advantage and
+  four weather values — then per-circuit rules temper it (at Monaco the grid counts for more).
+- **The backtest** (`utils/backtest.py`): each 2025 race is predicted using only what was known before the
+  start, then scored against the real result **and** against the obvious baseline: "everyone finishes where
+  they started".
+- **The telemetry replay** (`/replay`, FastAPI backend): the original race-replay viewer, built on
+  [Tom Shaw's F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay).
 
-1. **Race predictions** — 24 CLI scripts (one per 2025 round) that fetch real data via FastF1, pull a live Open-Meteo forecast, train a GBM/XGBoost model on the previous-year lap times, and output a ranked finishing order.
-2. **Web dashboard** — FastAPI backend + React/Vite frontend that visualizes live race telemetry and produces interactive race replays.
-3. **Desktop replay GUI** — legacy Arcade-based standalone app for the same race-replay visualization, without a browser.
+## Results (2025, all completed races)
 
-Both halves share one [data/](data/) directory and one [requirements.txt](requirements.txt). The dashboard and the predictions modules **do not yet talk to each other** — that's the next integration step (see [plan.md](plan.md)).
+| Score (mean over 24 races) | Model | Starting grid |
+| --- | --- | --- |
+| Rank correlation with the real order | 0.59 | **0.65** |
+| Podium finishers called (out of 3) | 1.83 | **2.25** |
+| Average position error (places) | 3.84 | **3.34** |
+| Races where the model's order beat the grid | 8 of 24 | |
+
+The honest headline: **the starting grid is a hard baseline to beat.** Over the season the model's order
+correlates with the real result less well than the qualifying order does, and it calls fewer podium
+finishers. It does beat the grid in 8 races, most clearly at Silverstone, Imola and Qatar, and falls furthest
+behind at Montréal, Baku and Austin. Rank correlation is Spearman's ρ over the whole field (1 = perfect, 0 = chance).
+
+## How the data flows
+
+```
+FastF1 (results, via Jolpica)  ─┐
+OpenF1 (lap times, team colours) ┼─> utils/predictor.py ─> utils/backtest.py ─> scripts/export_site_data.py
+Open-Meteo (live forecasts)    ─┘                                               └─> frontend/public/data/2025/*.json
+                                                                                     └─> static React site
+```
+
+**Why OpenF1?** Since 15 October 2026, F1's live-timing archive (`livetiming.formula1.com/static`) answers
+401 unless the request carries an F1 TV subscription token, so FastF1 can no longer download lap timing or
+car telemetry on an empty cache ([Fast-F1#978](https://github.com/theOehrly/Fast-F1/issues/978)). Race
+results still load through FastF1's Jolpica (Ergast) backend; previous-year lap times (the model's training
+target) and lap-by-lap positions now come from OpenF1's free historical API (`utils/openf1.py`). Numbers
+produced before the lockdown (`backtest_results/2025*.json` other than `2025_vs_grid.json`) used F1's own
+timing data and can't be reproduced exactly any more.
+
+FastF1 also caps itself at 500 uncached requests per hour; every refused timing request counts, so
+`utils/sessions.py` loads each schedule and session once per process.
+
+## Run it
+
+```bash
+python3 -m venv f1env
+npm run install-all                       # Python deps + both npm installs
+f1env/bin/python -m pip install -r requirements-dev.txt
+
+f1env/bin/python scripts/fetch_photos.py       # licensed photos -> frontend/public/img (+ credits.json)
+f1env/bin/python scripts/export_site_data.py   # backtest + site data -> frontend/public/data/2025
+
+npm run dev                               # FastAPI on :8000 + site on http://localhost:5173
+```
+
+The landing and race pages only need the exported JSON, so `npm run dev --prefix frontend` alone is enough
+to browse them. The telemetry replay needs the backend, and races that aren't already cached may fail to load
+without an F1 TV login (see above).
+
+Other entry points: `f1env/bin/python races/08_monaco.py` (one race, live forecast) and
+`f1env/bin/python scripts/run_backtest.py` (backtest table in the terminal).
+
+### Tests and checks
+
+```bash
+f1env/bin/python -m pytest -q             # scoring, season metrics, exporter summaries
+npm test --prefix frontend                # podium scoring, date formatting
+npm run lint --prefix frontend
+```
 
 ## Project structure
 
 ```
-f1-analytics-dashboard/
-├── README.md, plan.md, requirements.txt, package.json
-│
-├── races/                   24 prediction CLI scripts (01_australia.py … 24_abu_dhabi.py)
-├── utils/                   shared prediction pipeline
-│   ├── predictor.py         the pipeline (~280 lines)
-│   ├── weather.py           Open-Meteo forecast helper
-│   └── season_metrics.py    TRACK_SPECIALISTS + Consistency/Reliability
-├── models/                  experimental ML demos (PyTorch FC net, TF CNN)
-│
-├── backend/                 FastAPI service for the web dashboard
-│   ├── main.py              API entry point + CORS + routes
-│   └── f1_service.py        FastF1 telemetry processing
-├── frontend/                React + Vite SPA
-│   ├── src/                 React components (RaceMenu, ReplayEngine, …)
-│   └── package.json
-├── desktop/                 legacy Arcade GUI replay
-│   ├── main.py              desktop entry point
-│   └── src/                 desktop source
-│
-├── data/                    unified data root
-│   ├── cache/
-│   │   ├── f1_cache/        predictions' FastF1 cache
-│   │   └── fastf1-cache/    replay's FastF1 cache  (to be merged)
-│   ├── computed_data/       pre-computed telemetry pickles (~300MB each)
-│   ├── images/              UI assets
-│   └── resources/           preview images
-│
-├── docs/                    non-code documentation
-│   ├── dashboard.md         full race-replay README (preserved verbatim)
-│   ├── roadmap.md           planned replay features
-│   └── contributors.md
-│
-└── vision_output/           CV demo output (track-map PNGs)
+races/              24 race configs (01_australia.py … 24_abu_dhabi.py), per-circuit tuning
+utils/              predictor, backtest, sessions (FastF1), openf1, circuit outlines, weather, season metrics
+scripts/            export_site_data.py, fetch_photos.py, run_backtest.py
+backend/            FastAPI: telemetry replay + predictions API
+frontend/src/       pages/ (Landing, RaceFlow, ReplayPage), components/rosso/, styles/rosso.css
+frontend/public/    data/2025/*.json (exported), img/ (photos + credits.json)
+backtest_results/   saved backtest runs
+tests/              pytest suite
+desktop/            legacy Arcade replay GUI
 ```
 
-## Setup
+## Credits
 
-Python:
+- Race results: [FastF1](https://github.com/theOehrly/Fast-F1) via the [Jolpica F1 API](https://api.jolpi.ca/ergast/)
+- Lap data and team colours: [OpenF1](https://openf1.org)
+- Circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT)
+- Photos: Wikimedia Commons, CC BY / CC BY-SA — authors and licences in `frontend/public/img/credits.json`
+  and in the site footer
+- Weather forecasts: [Open-Meteo](https://open-meteo.com)
+- Replay viewer: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) by Tom Shaw
+- Layout inspiration: Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble
 
-```bash
-python3 -m venv f1env
-source f1env/bin/activate
-pip install -r requirements.txt
-```
-
-Node (for the web dashboard only):
-
-```bash
-npm install                    # root-level orchestrator deps
-cd frontend && npm install     # React app deps
-```
-
-No API keys needed. Open-Meteo's free forecast endpoint covers weather; FastF1 covers everything else.
-
-## Running
-
-### Predictions (CLI, one script per race)
-
-```bash
-python3 races/04_bahrain.py        # any of the 24 race files
-```
-
-The first run for any round will pull all prior 2025 races from FastF1 (slow — late-season scripts fetch 20+ races). Subsequent runs hit FastF1's local SQLite cache and finish in seconds.
-
-### Web dashboard (FastAPI + React)
-
-```bash
-npm run dev                        # starts FastAPI on :8000 and Vite dev server on :5173
-```
-
-Open `http://localhost:5173` for the dashboard.
-
-### Desktop replay (Arcade GUI)
-
-```bash
-python3 desktop/main.py            # opens the GUI menu
-python3 desktop/main.py --year 2025 --round 12          # jump straight into a race
-python3 desktop/main.py --year 2025 --round 12 --qualifying
-```
-
-Full desktop CLI flag reference lives in [docs/dashboard.md](docs/dashboard.md).
-
-## Pipeline overview (predictions)
-
-For each race the predictor:
-
-1. **Fetches every completed 2025 race** before this round via FastF1.
-2. **Computes per-driver metrics**: season average, exp-weighted recent form (last 5), sprint average, momentum (linear trend over last 6), consistency (1/(1+std) of finished positions), reliability (% finished). DNFs filtered out of consistency.
-3. **Pulls live weather** for race-day Sunday (Open-Meteo, no API key).
-4. **Fetches qualifying** for this round (Q3→Q2→Q1 fallback).
-5. **Optionally fetches sprint** if the round has one.
-6. **Loads previous-year lap times** as the regression target.
-7. **Trains** a `GradientBoostingRegressor` (or `XGBRegressor` if `model_type="xgboost"`).
-8. **Applies adjustments** — qualifying weight, recent-form weight, momentum bonus/penalty.
-9. **Clamps position changes** to circuit-realistic bounds.
-10. **Outputs** ranked predictions, podium, MAE, top-5 features.
-
-### Per-race tuning
-
-Each race script is ~15 lines and exposes its tuning via `RaceConfig`:
-
-```python
-# races/08_monaco.py
-CONFIG = RaceConfig(
-    round_number=8,
-    race_name="Monaco Grand Prix",
-    fastf1_name="Monaco",
-    circuit_key="Monaco",
-    lat=43.7347,
-    lon=7.4206,
-    quali_weight=0.80,            # Monaco: qualifying-dominant
-    form_weight=0.20,
-    max_positions_gained=3,
-    max_positions_lost=5,
-)
-```
-
-Tuning highlights:
-
-| Round | Race | Quali / Form | Max gained / lost |
-|-------|------|--------------|-------------------|
-| 08 | Monaco | 0.80 / 0.20 | 3 / 5 |
-| 18 | Singapore | 0.70 / 0.30 | 4 / 6 |
-| 14 | Hungary | 0.65 / 0.35 | 5 / 8 |
-| 16 | Italy (Monza) | 0.45 / 0.55 | 10 / 12 |
-| Others | — | 0.50 / 0.50 | 8 / 12 |
-
-Sprint weekends: rounds **2, 6, 13, 19, 21, 23**.
-XGBoost flagship: round **21** (Brazil) — every other round uses GBM by default.
-
-## Status
-
-See [plan.md](plan.md) for the live project status — what's done, what's still pending, and what the next step is.
-
-Current high-level state:
-
-- ✅ Predictions pipeline works end-to-end for all 24 rounds
-- ✅ Race-replay dashboard merged into the same repo, sharing `data/` and `requirements.txt`
-- 🟡 The two halves don't talk to each other yet — no predictions exposed via the FastAPI backend, no Predictions tab in the React frontend
-- ❌ No accuracy validation yet — MAE numbers from prediction runs are not directly comparable to actual race results
-
-## License
-
-MIT.
-
-## Acknowledgments
-
-- [FastF1](https://github.com/theOehrly/Fast-F1) — F1 telemetry / results API
-- [Open-Meteo](https://open-meteo.com/) — free weather forecasts
-- [scikit-learn](https://scikit-learn.org/) and [XGBoost](https://xgboost.readthedocs.io/)
-- [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) by Tom Shaw — the upstream race-replay project absorbed into this repo
+MIT licence.

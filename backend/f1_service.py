@@ -9,6 +9,7 @@ import pickle
 import gzip
 from datetime import timedelta
 from typing import Dict, List, Any
+from utils import sessions
 from utils.weather import fetch_race_day_weather
 
 # FPS for the replay
@@ -230,7 +231,9 @@ COUNTRY_CODES = {
 
 
 def get_events(year: int):
-    events = fastf1.get_event_schedule(year)
+    # Memoised per process: each uncached schedule fetch counts against FastF1's
+    # 500 requests/hour limit (see utils/sessions.py).
+    events = sessions.schedule(year)
     result = []
     for _, event in events.iterrows():
         if event['EventFormat'] == 'testing': continue

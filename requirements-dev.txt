@@ -1,0 +1,2 @@
+# Development / CI tools
+pytest>=8,<9

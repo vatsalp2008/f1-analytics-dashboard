@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { Pause, Play, RotateCcw, FastForward, Rewind, Info, Wind, Thermometer, Droplets, CloudRain } from 'lucide-react';
 import { flagFromCountryCode, formatRaceDate } from '../utils/format';
-import { sanitizeDriverName } from '../utils/input-validation';
 import SpeedChart from './SpeedChart';
 import ShinyText from '../reactbits/ShinyText/ShinyText';
 import CountUp from '../reactbits/CountUp/CountUp';
@@ -46,6 +45,11 @@ const ReplayEngine = ({ data, onBack }) => {
             </div>
         );
     }
+    return <ReplayView data={data} onBack={onBack} />;
+};
+
+/** The replay itself — split from the data guard above so its hooks always run in the same order. */
+const ReplayView = ({ data, onBack }) => {
 
     const { frames, driver_colors, total_laps, event_name, country_code, date, weather } = data;
 
@@ -191,8 +195,8 @@ const ReplayEngine = ({ data, onBack }) => {
 
     const exportCSV = () => {
         const rows = [['Time', 'Driver', 'Position', 'Speed', 'Lap', 'Gear', 'DRS', 'Tyre']];
-        frames.forEach((frame, idx) => {
-            sortedDriversList.forEach(([code, _]) => {
+        frames.forEach((frame) => {
+            sortedDriversList.forEach(([code]) => {
                 const d = frame.drivers[code];
                 if (d) {
                     rows.push([
