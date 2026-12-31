@@ -46,12 +46,13 @@ test('landing page shows the season, the all-races table and the Ferrari drivers
   expect(await rows.count()).toBeGreaterThanOrEqual(20);
   await expect(page.locator('#drivers')).toContainText('Leclerc');
   await expect(page.locator('#drivers')).toContainText('Hamilton');
-  // Every card shows the driver's face.
-  const leclerc = page.locator('#drivers img.face[alt="Charles Leclerc"]');
-  await bringIntoView(leclerc);
-  await expect(leclerc).toBeVisible();
-  await expect(page.locator('#drivers img.face[alt="Lewis Hamilton"]')).toBeVisible();
-  expect(await leclerc.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  // Every card shows the driver's face (cards stack on phones and fade in as they scroll into view).
+  for (const name of ['Charles Leclerc', 'Lewis Hamilton']) {
+    const face = page.locator(`#drivers img.face[alt="${name}"]`);
+    await bringIntoView(face);
+    await expect(face).toBeVisible();
+    await expect.poll(() => face.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  }
   await expect(page.locator('footer')).toContainText('Unofficial fan project');
   await expectNoHorizontalOverflow(page);
 });
