@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { countUp, gsap, ScrollTrigger, useGSAP } from '../../utils/motion';
 import { actualTop3, pickOutcome, podiumScore } from '../../utils/podium-score';
-import { FERRARI, pad2, SEASON } from '../../utils/race-format';
+import { FERRARI, gridSlot, pad2 } from '../../utils/race-format';
 import { ArrowRight, Replay } from '../../components/rosso/Icons';
 
 const ROW = 54; // row height 46 + gap 8 (see .tboard)
@@ -23,7 +23,7 @@ function buildTeaser(race) {
   const info = Object.fromEntries(race.result.map((r) => [r.code, r]));
   const name = (c) => lastName(race, c);
   const phases = [
-    { key: 'grid', label: 'Starting grid', cap: `Leclerc starts P${race.grid.indexOf('LEC') + 1}, Hamilton P${race.grid.indexOf('HAM') + 1}.` },
+    { key: 'grid', label: 'Starting grid', cap: `Leclerc starts ${gridSlot(race.grid, 'LEC')}, Hamilton ${gridSlot(race.grid, 'HAM')}.` },
     { key: 'heart', label: "A fan's call", cap: `The heart says Leclerc and Hamilton, one-two, with ${name(heart[2])} third.` },
     { key: 'model', label: "Model's call", cap: `The model calls ${race.modelOrder.slice(0, 3).map(name).join(', ')}.` },
     { key: 'result', label: 'What happened', cap: `The real podium: ${top3.map(name).join(', ')}.` },
@@ -97,7 +97,7 @@ export default function HeartVsModel({ race, reduced }) {
           </ol>
           <p className="phase-cap" aria-live="polite">{data.phases[phase].cap}</p>
           <div className="cta-row" style={{ marginTop: 16 }}>
-            <Link className="btn btn-red btn-sm" to={`/race/${SEASON}/${race.round}`}>Make your own call <ArrowRight /></Link>
+            <Link className="btn btn-red btn-sm" to={`/race/${race.season}/${race.round}`}>Make your own call <ArrowRight /></Link>
             <button className="btn btn-glass btn-sm" type="button" onClick={() => (reduced ? setPhase(4) : play())}><Replay /> Replay</button>
           </div>
           <p className="fine">Real {race.short} grid, model prediction and result. The &quot;fan&apos;s call&quot; is an example pick.</p>

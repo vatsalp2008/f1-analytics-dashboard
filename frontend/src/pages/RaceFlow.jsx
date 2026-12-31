@@ -7,7 +7,9 @@ import { ArrowRight, ChevronLeft, ChevronRight, Close } from '../components/ross
 import { imageUrl, loadRace, loadSeason } from '../utils/data-source';
 import { countUp, gsap, readStore, useGSAP, useReducedMotion, writeStore } from '../utils/motion';
 import { actualTop3, pickOutcome, podiumBreakdown, podiumScore } from '../utils/podium-score';
-import { FERRARI, finishLabel, formatDay, isClassified, pad2 } from '../utils/race-format';
+import { useFavorite } from '../utils/favorite';
+import { useSeasonIndex } from '../utils/seasons';
+import { FERRARI, finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers, seasonPath } from '../utils/race-format';
 
 const MotionLi = motion.li;
 const MotionDiv = motion.div;
@@ -16,7 +18,7 @@ const SUFFIX = ['ST', 'ND', 'RD'];
 const lastName = (name, code) => (name || code).split(' ').slice(-1)[0];
 
 /* ── step 1: grid ─────────────────────────────────────────── */
-function GridStep({ race, info, reduced }) {
+function GridStep({ race, info, fav, reduced }) {
   const ref = useRef(null);
   useGSAP(() => {
     if (reduced) return;
@@ -25,7 +27,7 @@ function GridStep({ race, info, reduced }) {
   return (
     <div className="grid-formation" ref={ref} role="list" aria-label="Qualifying order">
       {race.grid.map((code, i) => (
-        <div role="listitem" key={code} className={`gslot${FERRARI.includes(code) ? ' fer' : ''}`} style={{ '--team': info[code]?.color }}>
+        <div role="listitem" key={code} className={`gslot${FERRARI.includes(code) ? ' fer' : ''}${code === fav ? ' fav' : ''}`} style={{ '--team': info[code]?.color }}>
           <span className="p">P{i + 1}</span><span className="tb" /><span className="cd">{code}</span>
           <span className="nm">{lastName(info[code]?.name, code)}</span>
         </div>
@@ -35,7 +37,7 @@ function GridStep({ race, info, reduced }) {
 }
 
 /* ── step 2: podium picker ────────────────────────────────── */
-function PickStep({ race, info, pick, setPick }) {
+function PickStep({ race, info, pick, setPick, fav }) {
   const add = (code) => setPick((p) => (p.includes(code) || p.length >= 3 ? p : [...p, code]));
   const remove = (code) => setPick((p) => p.filter((c) => c !== code));
   const heart = () => setPick([...FERRARI, race.grid.find((c) => !FERRARI.includes(c))]);
@@ -70,7 +72,7 @@ function PickStep({ race, info, pick, setPick }) {
         <h3>The grid · tap to add</h3>
         <div className="pool-list">
           {race.grid.map((code, i) => (
-            <button key={code} type="button" className={`dchip${FERRARI.includes(code) ? ' fer' : ''}`} style={{ '--team': info[code]?.color }}
+            <button key={code} type="button" className={`dchip${FERRARI.includes(code) ? ' fer' : ''}${code === fav ? ' fav' : ''}`} style={{ '--team': info[code]?.color }}
               disabled={pick.includes(code) || pick.length >= 3} onClick={() => add(code)} aria-label={`Add ${info[code]?.name || code}, starting P${i + 1}`}>
               <span className="p">P{i + 1}</span><span className="tb" /><span className="cd">{code}</span>
             </button>
@@ -82,7 +84,7 @@ function PickStep({ race, info, pick, setPick }) {
 }
 
 /* ── steps 3–4: animated order board ──────────────────────── */
-function OrderBoard({ from, to, info, pick, mode, race, reduced }) {
+function OrderBoard({ from, to, info, pick, mode, race, fav, reduced }) {
   // Start in the previous order, then re-sort so Motion animates every row to its new place.
   const [order, setOrder] = useState(reduced ? to : from);
   useEffect(() => {
@@ -92,7 +94,7 @@ function OrderBoard({ from, to, info, pick, mode, race, reduced }) {
   const top3 = actualTop3(race.result);
   const finishOf = Object.fromEntries(race.result.map((r) => [r.code, r.finish]));
   return (
-    <ol className="order-board">
+    <ol className="order-board" style={{ '--rows': order.length }}>
       {order.map((code, i) => {
         const base = mode === 'model' ? race.grid : race.modelOrder;
         const delta = base.indexOf(code) === -1 ? null : base.indexOf(code) - i;
@@ -101,10 +103,10 @@ function OrderBoard({ from, to, info, pick, mode, race, reduced }) {
         const modelOutcome = mode === 'result' ? pickOutcome(code, race.modelOrder.indexOf(code), top3) : null;
         return (
           <MotionLi layout transition={{ type: 'spring', stiffness: 260, damping: 32, delay: Math.min(i, 19) * 0.012 }} key={code}
-            className={`orow${FERRARI.includes(code) ? ' fer' : ''}${pick.includes(code) ? ' mine' : ''}${i < 3 ? ' podium-row' : ''}${mode === 'result' && !isClassified(finish) ? ' nc' : ''}`}
+            className={`orow${FERRARI.includes(code) ? ' fer' : ''}${pick.includes(code) ? ' mine' : ''}${code === fav ? ' fav' : ''}${i < 3 ? ' podium-row' : ''}${mode === 'result' && !isClassified(finish) ? ' nc' : ''}`}
             style={{ '--team': info[code]?.color }}>
             <span className="pn">{mode === 'result' && !isClassified(finish) ? finishLabel(finish) : `P${i + 1}`}</span>
-            <span className="tb" /><span className="cd">{code}</span><span className="nm">{info[code]?.name}</span>
+            <span className="tb" /><span className="cd">{code}{code === fav && <i className="star" aria-label="your driver">★</i>}</span><span className="nm">{info[code]?.name}</span>
             <span className="flags">
               {pick.includes(code) && mode === 'model' && <i className="tg show podium">YOUR PICK</i>}
               {youOutcome && <i className={`tg show ${youOutcome}`}>YOU</i>}
@@ -119,7 +121,7 @@ function OrderBoard({ from, to, info, pick, mode, race, reduced }) {
 }
 
 /* ── step 5: lap-by-lap chart ─────────────────────────────── */
-function PositionChart({ laps, pick, reduced }) {
+function PositionChart({ laps, pick, fav, reduced }) {
   const ref = useRef(null);
   const n = laps?.total || 0;
   const drivers = Object.keys(laps?.positions || {});
@@ -129,7 +131,8 @@ function PositionChart({ laps, pick, reduced }) {
   const y = (p) => T + ((p - 1) / (maxPos - 1)) * (H - T - B);
   const pathOf = (arr) => arr.reduce((d, p, i) => (p ? `${d}${d && arr[i - 1] ? 'L' : 'M'}${x(i + 1).toFixed(1)},${y(p).toFixed(1)}` : d), '');
   const lastOf = (arr) => { for (let i = arr.length - 1; i >= 0; i -= 1) if (arr[i]) return [i + 1, arr[i]]; return null; };
-  const rank = (c) => (FERRARI.includes(c) ? 2 : pick.includes(c) ? 1 : 0);
+  const rank = (c) => (c === fav ? 3 : FERRARI.includes(c) ? 2 : pick.includes(c) ? 1 : 0);
+  const tone = (c) => (c === fav ? ' fav' : FERRARI.includes(c) ? ' fer' : pick.includes(c) ? ' mine' : '');
   const ordered = [...drivers].sort((a, b) => rank(a) - rank(b));
 
   useGSAP(() => {
@@ -142,25 +145,25 @@ function PositionChart({ laps, pick, reduced }) {
   return (
     <div className="pchart" ref={ref}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Running order on every lap">
-        {[1, 5, 10, 15, 20].filter((p) => p <= maxPos).map((p) => (
+        {[...new Set([1, 5, 10, 15, 20, maxPos])].filter((p) => p <= maxPos).map((p) => (
           <g key={p}><line className="axis" x1={L} x2={W - R} y1={y(p)} y2={y(p)} /><text x={L - 8} y={y(p) + 3} textAnchor="end">P{p}</text></g>
         ))}
         <text x={L} y={H - 6}>Lap 1</text><text x={W - R} y={H - 6} textAnchor="end">Lap {n}</text>
         {ordered.map((c) => (
-          <path key={c} pathLength="1" d={pathOf(laps.positions[c])} className={`ln${FERRARI.includes(c) ? ' fer' : pick.includes(c) ? ' mine' : ''}`} />
+          <path key={c} pathLength="1" d={pathOf(laps.positions[c])} className={`ln${tone(c)}`} />
         ))}
         {ordered.filter((c) => rank(c) > 0).map((c) => {
           const end = lastOf(laps.positions[c]);
-          return end && <text key={`l${c}`} className="lbl" x={x(end[0]) + 6} y={y(end[1]) + 3} fill={FERRARI.includes(c) ? 'var(--red-hot)' : 'var(--yellow)'}>{c}</text>;
+          return end && <text key={`l${c}`} className={`lbl${tone(c)}`} x={x(end[0]) + 6} y={y(end[1]) + 3}>{c}</text>;
         })}
       </svg>
-      <div className="pchart-key"><span className="k-fer">Ferrari</span><span className="k-mine">Your picks</span><span>Everyone else</span></div>
+      <div className="pchart-key"><span className="k-fer">Ferrari</span><span className="k-mine">Your picks</span>{fav && <span className="k-fav">Your driver</span>}<span>Everyone else</span></div>
       <p className="fine">Running order at the end of each lap, from OpenF1 lap timing.</p>
     </div>
   );
 }
 
-function ScoreStep({ race, info, pick, reduced }) {
+function ScoreStep({ race, info, pick, fav, reduced }) {
   const ref = useRef(null);
   const top3 = actualTop3(race.result);
   const scores = { you: podiumScore(pick, top3), model: podiumScore(race.modelOrder, top3), grid: podiumScore(race.grid, top3) };
@@ -198,7 +201,7 @@ function ScoreStep({ race, info, pick, reduced }) {
       </div>
       <div className="panel glass">
         <h3>How the race unfolded</h3>
-        <PositionChart laps={race.laps} pick={pick} reduced={reduced} />
+        <PositionChart laps={race.laps} pick={pick} fav={fav} reduced={reduced} />
       </div>
     </div>
   );
@@ -220,6 +223,8 @@ function RaceFlow({ season, round }) {
   const storeKey = `rosso-pick-${season}-${round}`;
   const [pick, setPickState] = useState(() => readStore(storeKey, []));
   const headRef = useRef(null);
+  const fav = useFavorite();
+  const index = useSeasonIndex();
 
   useEffect(() => {
     loadRace(season, round).then(setRace).catch((e) => setError(e.message));
@@ -236,8 +241,9 @@ function RaceFlow({ season, round }) {
     });
   }, [storeKey]);
 
-  const info = useMemo(() => Object.fromEntries((race?.result || []).map((r) => [r.code, r])), [race]);
-  const canAdvance = (s) => s <= 1 || pick.length === 3;
+  const info = useMemo(() => Object.fromEntries(raceDrivers(race).map((r) => [r.code, r])), [race]);
+  const upcoming = race?.status === 'predicted';
+  const canAdvance = (s) => s <= 1 || (pick.length === 3 && (s <= 2 || !upcoming));
   const go = (s) => { if (s >= 0 && s < STEPS.length && (s <= step || canAdvance(s))) setStep(s); };
 
   const onKey = useEffectEvent((e) => {
@@ -262,16 +268,17 @@ function RaceFlow({ season, round }) {
   if (error) return <p className="status-msg">Couldn&apos;t load round {round} ({error}).</p>;
   if (!race) return <p className="status-msg" aria-live="polite">Loading round {round}…</p>;
 
-  const rounds = seasonData?.races?.map((r) => r.round) || [];
+  // Races with a page: completed or with a published prediction.
+  const rounds = seasonData?.races?.filter((r) => r.status !== 'scheduled').map((r) => r.round) || [];
   const prev = rounds.filter((r) => r < round).pop();
   const next = rounds.find((r) => r > round);
   const top3 = actualTop3(race.result);
   const finishOrder = [...race.result].sort((a, b) => (a.order ?? 99) - (b.order ?? 99)).map((r) => r.code);
   const stepCopy = [
-    ['The starting grid', `Qualifying order for the ${race.name}. Leclerc starts P${race.grid.indexOf('LEC') + 1}, Hamilton P${race.grid.indexOf('HAM') + 1}.`],
+    ['The starting grid', `Qualifying order for the ${race.name}. Leclerc starts ${gridSlot(race.grid, 'LEC')}, Hamilton ${gridSlot(race.grid, 'HAM')}.`],
     ['Call the podium', 'Pick three drivers for P1, P2 and P3. Exact place scores 3, right driver in the wrong place scores 1.'],
-    ["The model's call", `Trained only on what was known before the start. It calls ${race.modelOrder.slice(0, 3).map((c) => lastName(info[c]?.name, c)).join(', ')}.`],
-    ['What happened', `The real podium: ${top3.map((c) => lastName(info[c]?.name, c)).join(', ')}. Tags show whose podium picks landed.`],
+    ["The model's call", `${upcoming ? 'Published after qualifying, before the race.' : 'Trained only on what was known before the start.'} It calls ${race.modelOrder.slice(0, 3).map((c) => lastName(info[c]?.name, c)).join(', ')}.`],
+    ['What happened', upcoming ? 'Not raced yet.' : `The real podium: ${top3.map((c) => lastName(info[c]?.name, c)).join(', ')}. Tags show whose podium picks landed.`],
     ['The score', 'You against the model, and both against simply copying the starting grid.'],
   ];
 
@@ -285,13 +292,17 @@ function RaceFlow({ season, round }) {
             <div className="tags">
               <span className="chip red">Round {pad2(race.round)}</span><span className="chip">{race.locality}</span>
               <span className="chip">{formatDay(race.date)} {race.season}</span>{race.hasSprint && <span className="chip yellow">Sprint weekend</span>}
+              {upcoming && <span className="chip yellow">Model&apos;s call is in</span>}
+              {upcoming && race.forecast && <span className="chip">Forecast {Math.round(race.forecast.temp)}°C · rain {Math.round(race.forecast.rain * 100)}%</span>}
             </div>
             <h1>{race.name}</h1>
-            <p className="meta">Make your call, then see what the model said and what really happened.</p>
+            <p className="meta">{upcoming
+              ? `Make your call now. The result and your score arrive after the race on ${formatDay(race.date)}.`
+              : 'Make your call, then see what the model said and what really happened.'}</p>
             <div className="race-switch">
               {prev ? <Link className="round" to={`/race/${season}/${prev}`} aria-label="Previous race"><ChevronLeft /></Link> : <span className="round" aria-hidden="true" style={{ opacity: 0.3 }}><ChevronLeft /></span>}
               {next ? <Link className="round" to={`/race/${season}/${next}`} aria-label="Next race"><ChevronRight /></Link> : <span className="round" aria-hidden="true" style={{ opacity: 0.3 }}><ChevronRight /></span>}
-              <span>Race {round} of {rounds.length || 24} · <Link to={{ pathname: '/', hash: '#season' }} style={{ textDecoration: 'underline' }}>all races</Link></span>
+              <span>Race {round} of {seasonData?.races?.length || '…'} · <Link to={{ pathname: seasonPath(season, index?.default), hash: '#season' }} style={{ textDecoration: 'underline' }}>all races</Link></span>
             </div>
           </div>
           <div className="circ"><CircuitOutline circuit={race.circuit} label={`${race.circuit?.name || race.locality} layout`} /></div>
@@ -315,7 +326,7 @@ function RaceFlow({ season, round }) {
           <div><p className="kicker">Step {step + 1} of {STEPS.length}</p><h2>{stepCopy[step][0]}</h2><p>{stepCopy[step][1]}</p></div>
           <div className="stage-nav">
             <button type="button" className="btn btn-glass btn-sm" onClick={() => go(step - 1)} disabled={step === 0}><ChevronLeft /> Back</button>
-            {step < STEPS.length - 1 ? (
+            {step < STEPS.length - 1 && !(upcoming && step === 2) ? (
               <button type="button" className="btn btn-red btn-sm" onClick={() => go(step + 1)} disabled={!canAdvance(step + 1)}>
                 {step === 1 ? 'Lock it in' : 'Next'} <ArrowRight />
               </button>
@@ -324,11 +335,14 @@ function RaceFlow({ season, round }) {
         </div>
         <AnimatePresence mode="wait">
           <MotionDiv key={step} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.35 }}>
-            {step === 0 && <GridStep race={race} info={info} reduced={reduced} />}
-            {step === 1 && <PickStep race={race} info={info} pick={pick} setPick={setPick} />}
-            {step === 2 && <OrderBoard from={race.grid} to={race.modelOrder} info={info} pick={pick} mode="model" race={race} reduced={reduced} />}
-            {step === 3 && <OrderBoard from={race.modelOrder} to={finishOrder} info={info} pick={pick} mode="result" race={race} reduced={reduced} />}
-            {step === 4 && <ScoreStep race={race} info={info} pick={pick} reduced={reduced} />}
+            {step === 0 && <GridStep race={race} info={info} fav={fav} reduced={reduced} />}
+            {step === 1 && <PickStep race={race} info={info} pick={pick} setPick={setPick} fav={fav} />}
+            {step === 2 && <OrderBoard from={race.grid} to={race.modelOrder} info={info} pick={pick} mode="model" race={race} fav={fav} reduced={reduced} />}
+            {step === 2 && upcoming && (
+              <p className="locked glass">Your pick is saved on this device. Come back after the race on {formatDay(race.date)} to see what happened and how you, the model and the grid scored.</p>
+            )}
+            {step === 3 && <OrderBoard from={race.modelOrder} to={finishOrder} info={info} pick={pick} mode="result" race={race} fav={fav} reduced={reduced} />}
+            {step === 4 && <ScoreStep race={race} info={info} pick={pick} fav={fav} reduced={reduced} />}
           </MotionDiv>
         </AnimatePresence>
       </section>

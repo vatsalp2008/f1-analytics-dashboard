@@ -11,6 +11,11 @@ async function skipIntroForThisSession(page) {
   await page.addInitScript(() => window.sessionStorage.setItem('rosso-intro-seen', '1'));
 }
 
+// Scroll-revealed sections only appear once they're well inside the viewport.
+async function bringIntoView(locator) {
+  await locator.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+}
+
 async function expectNoHorizontalOverflow(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
@@ -36,7 +41,7 @@ test('landing page shows the season, the all-races table and the Ferrari drivers
   await page.goto('./');
   await expect(page.getByRole('link', { name: /Make your Ferrari call/ })).toBeVisible();
   const rows = page.locator('#races tbody tr');
-  await rows.first().scrollIntoViewIfNeeded(); // rows reveal on scroll
+  await bringIntoView(rows.first());
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThanOrEqual(20);
   await expect(page.locator('#drivers')).toContainText('Leclerc');
@@ -93,4 +98,51 @@ test('the hosted build explains the replay runs locally', async ({ page }) => {
   await page.goto('replay');
   await expect(page.getByRole('heading', { name: 'Runs on your own machine' })).toBeVisible();
   await expect(page.locator('header.nav').getByRole('link', { name: 'Replay' })).toHaveCount(0);
+});
+
+test('season switcher: latest season at /, earlier seasons at /season/:year', async ({ page }) => {
+  await skipIntroForThisSession(page);
+  await page.goto('./');
+  await expect(page.locator('#season h2')).toHaveText("Ferrari's 2026");
+  await page.goto('season/2025');
+  await expect(page.locator('#season h2')).toHaveText("Ferrari's 2025");
+  const compare = page.locator('.season-compare');
+  await bringIntoView(compare);
+  await expect(compare.locator('tbody tr')).toHaveCount(2);
+  await compare.getByRole('link', { name: '2026' }).click();
+  await expect(page).toHaveURL(/f1-analytics-dashboard\/$/);
+  await expect(page.locator('#season h2')).toHaveText("Ferrari's 2026");
+});
+
+test('a race with a published prediction locks the result until race day', async ({ page }) => {
+  await skipIntroForThisSession(page);
+  // Turn a finished race into an upcoming one, as the race-weekend workflow publishes it.
+  await page.route('**/data/2026/races/R23.json', async (route) => {
+    const race = await (await route.fetch()).json();
+    const entrants = race.result.map(({ code, number, name, team, color }) => ({ code, number, name, team, color }));
+    await route.fulfill({ json: { ...race, status: 'predicted', metrics: null, result: [], laps: undefined, entrants, forecast: { rain: 0.1, temp: 24 } } });
+  });
+  await page.goto('race/2026/23');
+  await expect(page.getByText("Model's call is in")).toBeVisible();
+  await expect(page.getByText('Forecast 24°C · rain 10%')).toBeVisible();
+  const next = page.locator('.stage-nav').getByRole('button', { name: /Next|Lock it in/ });
+  await next.click();
+  await page.getByRole('button', { name: 'Ferrari heart' }).click();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 2, name: "The model's call" })).toBeVisible();
+  await expect(page.locator('.locked')).toContainText('Come back after the race');
+  await expect(page.locator('.steps-bar').getByRole('button', { name: /What happened/ })).toBeDisabled();
+  await expect(page.locator('.stage-nav').getByRole('button', { name: /Next/ })).toHaveCount(0);
+});
+
+test('your driver is highlighted across the site', async ({ page }) => {
+  await skipIntroForThisSession(page);
+  await page.goto('./#drivers');
+  const pick = page.getByRole('group', { name: 'Choose your driver' }).getByRole('button', { name: 'NOR' });
+  await pick.click();
+  await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.dcard.fav')).toContainText('Norris');
+  await page.goto('race/2026/23');
+  await expect(page.locator('.gslot.fav')).toContainText('NOR');
+  await expect(page.locator('.gslot.fav')).toHaveCount(1);
 });

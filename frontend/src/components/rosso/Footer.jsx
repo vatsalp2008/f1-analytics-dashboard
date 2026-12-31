@@ -12,7 +12,7 @@ export default function Footer() {
         <div className="foot-grid">
           <div>
             <div className="brand">F1 ANALYTICS<span className="tricolore" /></div>
-            <p>A machine-learning race predictor, replayed against every Grand Prix of 2025 and compared with the starting grid.</p>
+            <p>A machine-learning race predictor, replayed against every Grand Prix since 2025, compared with the starting grid, and published live after qualifying.</p>
           </div>
           <div>
             <h4>Data</h4>
