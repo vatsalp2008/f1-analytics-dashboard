@@ -36,18 +36,23 @@ export async function expectNoHorizontalOverflow(page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
+/** Wait until the page has answered to a press or a new size of window, and nothing moves any more. */
+export const settled = (page) => page.evaluate(async () => {
+  for (let i = 0; i < 3; i += 1) await new Promise(requestAnimationFrame);
+  const ending = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+  await Promise.all(ending.map((a) => a.finished.catch(() => {})));
+});
+
 const SPOTS = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.2], [0.5, 0.8]]; // across a button, and down it
 /**
- * The links and controls in `root` that can't be pressed everywhere, once nothing moves any more: something lies over
+ * The links and controls in `root` that can't be pressed everywhere, once the page has settled: something lies over
  * them, or they're outside the window. Each is scrolled to first, unless the page has to fit as it is (`fixed`). Those
  * in `except` don't count.
  */
-export const covered = (page, root, { fixed = false, except = '[hidden]' } = {}) => page.evaluate(async ([inside, spots, still, not]) => {
-  const ending = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
-  await Promise.all(ending.map((a) => a.finished.catch(() => {})));
+export const covered = (page, root, { fixed = false, except = '[hidden]' } = {}) => settled(page).then(() => page.evaluate(([inside, spots, still, not]) => {
   window.scrollTo(0, 0); // Playwright may have scrolled to press a button, which takes a phone's top bar out of sight
   return [...document.querySelectorAll(`${inside} :is(a, button, select, input)`)]
-    .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest(not))
+    .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest(not) && getComputedStyle(e).pointerEvents !== 'none')
     .filter((e) => {
       if (!still) e.scrollIntoView({ block: 'center', behavior: 'instant' });
       const box = e.getBoundingClientRect();
@@ -57,7 +62,7 @@ export const covered = (page, root, { fixed = false, except = '[hidden]' } = {})
       });
     })
     .map((e) => e.getAttribute('aria-label') ?? e.textContent);
-}, [root, SPOTS, fixed, except]);
+}, [root, SPOTS, fixed, except]));
 
 /** Runs `check` in each of these windows, if this is the desktop project, or else only in the project's own. */
 export async function inWindows(page, sizes, check) {

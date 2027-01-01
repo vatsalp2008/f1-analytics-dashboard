@@ -1,4 +1,4 @@
-import { choose, covered, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, reducedMotion, test } from './site';
+import { choose, covered, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, reducedMotion, settled, test } from './site';
 
 const says = (page, name) => expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
 const driver = (page, name) => page.getByRole('region', { name: 'Qualifying' }).getByRole('button', { name: new RegExp(`, [^.]*${name}\\.`) });
@@ -73,7 +73,13 @@ test('call a race: three drivers, then the model’s call, the race and the scor
 
 test('the podium fills from the top, or from the step you press', async ({ page }) => {
   await page.goto('predict/2026/23'); // anyone can, without choosing a team
+  const shadow = page.locator('.rostrum [data-shadow]');
   await driver(page, 'Verstappen').click();
+  await expect(shadow).toHaveCount(0); // the mouse is still on him, but he's up there already
+  if (!onPhone()) {
+    await driver(page, 'Norris').hover();
+    await expect(shadow).toHaveCount(1);
+  }
   await podium(page).nth(2).click();
   await driver(page, 'Piastri').click();
   expect(await standing(page)).toEqual(['Verstappen', null, 'Piastri']);
@@ -127,6 +133,8 @@ test('it all works from the keyboard', async ({ page }) => {
     await page.keyboard.press(key); // that step
   }
   expect(await standing(page)).toEqual(['Verstappen', 'Piastri', 'Antonelli']);
+  for (const shortcut of ['Alt+1', 'Control+3']) await driver(page, 'Piastri').press(shortcut); // these are the browser's own
+  expect(await standing(page)).toEqual(['Verstappen', 'Piastri', 'Antonelli']);
   await page.keyboard.press('ArrowRight'); // not before it's locked in
   await says(page, 'Who made the podium?');
   await page.getByRole('button', { name: 'Lock it in' }).focus();
@@ -162,6 +170,35 @@ test('look back at any lap of the race', async ({ page }) => {
   await expect(board).toBeVisible();
 });
 
+test('a finger on the lap chart: the lap stays, so that the order further down can be read', async ({ page }) => {
+  test.skip(!onPhone(), 'no touchscreen');
+  await page.addInitScript(() => localStorage.setItem('podium-calls', JSON.stringify({ '2026/23': { pick: ['VER', 'PIA', 'ANT'], step: 3 } })));
+  await page.goto('predict/2026/23');
+  const chart = page.locator('.plot');
+  await expect(chart.locator('path').first()).toBeAttached();
+  await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const { x, y, width, height } = await chart.boundingBox();
+  const finger = await page.context().newCDPSession(page);
+  const touch = (type, ...at) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: at.length ? [{ x: at[0], y: at[1] }] : [] });
+  const swipe = async ([fromX, fromY], [toX, toY]) => {
+    await touch('touchStart', fromX, fromY);
+    for (let i = 1; i <= 10; i += 1) await touch('touchMove', fromX + ((toX - fromX) * i) / 10, fromY + ((toY - fromY) * i) / 10);
+    await touch('touchEnd');
+  };
+  await swipe([x + width * 0.3, y + height / 2], [x + width / 2, y + height / 2]);
+  await says(page, /^Lap (2\d|3\d) of 58$/);
+  await expect(chart.locator('.cursor')).toBeAttached();
+  expect(await chart.boundingBox()).toEqual({ x, y, width, height }); // and the chart hasn't moved away from under it
+  await page.touchscreen.tap(x + width * 0.2, y + height / 2);
+  await says(page, /^Lap ([5-9]|1\d) of 58$/);
+  await page.touchscreen.tap(x + width - 20, y + height / 2); // past the last lap
+  await says(page, 'The result');
+  const before = await page.evaluate(() => window.scrollY);
+  await swipe([x + width / 2, y + height * 0.8], [x + width / 2, y]); // that's scrolling
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 50);
+  await says(page, 'The result');
+});
+
 test('a race weekend: call it before the start, and come back to see how you did', async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
   await beforeAbuDhabi(page);
@@ -175,7 +212,7 @@ test('a race weekend: call it before the start, and come back to see how you did
   await expect(page.getByText('24°C, 10% chance of rain')).toBeVisible();
   await press(page, 'With my heart');
   await press(page, 'Lock it in');
-  await expect(page.getByText('Your call is saved on this device')).toBeVisible();
+  await expect(page.getByText('Saved on this device. Come back after the race')).toBeVisible();
   for (const step of ['The race', 'The score']) await expect(page.getByRole('list', { name: 'Steps' }).getByRole('button', { name: step })).toBeDisabled();
   await press(page, 'Change my call');
   expect(await standing(page)).toEqual(['Leclerc', 'Hamilton', 'Hadjar']);
@@ -199,17 +236,25 @@ test('a race weekend: call it before the start, and come back to see how you did
   await says(page, 'The model leads you by 9');
 });
 
-test('a race whose times and laps aren’t in yet can be called all the same', async ({ page }) => {
-  await page.route('**/data/2026/races/R23.json', async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), quali: undefined, laps: { total: 0, positions: {} } } }));
+test('a race can be called even if its times, its laps, a driver’s qualifying and another season are missing', async ({ page }) => {
+  const bare = (race) => {
+    const others = (codes) => codes.filter((code) => code !== 'NOR');
+    return { ...race, quali: undefined, laps: { total: 0, positions: {} }, grid: others(race.grid), modelOrder: others(race.modelOrder) };
+  };
+  await page.route('**/data/2026/races/R23.json', async (route) => route.fulfill({ json: bare(await (await route.fetch()).json()) }));
+  await page.route('**/data/2025/season.json', (route) => route.fulfill({ status: 503 }));
   await choose(page, 'redbull', 'VER');
   await page.goto('predict/2026/23');
   await expect(page.getByText('The times aren’t in yet')).toBeAttached();
+  await expect(page.getByRole('combobox', { name: 'Race' })).toHaveValue('2026/23');
+  await expect(page.getByRole('region', { name: 'Qualifying' }).getByRole('listitem').last()).toContainText('Norris'); // he can still be called
   await expect(page.getByText('No time')).toHaveCount(0);
   await press(page, 'With my heart');
   await press(page, 'Lock it in');
   await press(page, 'Start the race');
   await says(page, 'Verstappen wins'); // straight away
   await expect(page.getByText('Piastri is second and Antonelli third.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'The result' })).toContainText('Norris');
   await press(page, 'See the score');
   await expect(points(page)).toHaveText(['6 points', '9 points', '1 point']);
   await expect(page.getByText('How the race went, lap by lap, isn’t in yet.')).toBeVisible();
@@ -271,27 +316,54 @@ test('links to a race: old ones, another race, and one that isn’t there', asyn
   await expect(page.getByText('There are no races to call from 1999')).toBeVisible();
 });
 
-const WINDOWS = [[1440, 900], [1280, 720], [1024, 768], [820, 1180], [700, 900], [390, 844], [320, 568], [844, 390], [667, 375]].map(([width, height]) => ({ width, height }));
+const WINDOWS = [[1440, 900], [1366, 650], [1280, 720], [1280, 570], [1024, 640], [820, 1180], [700, 900], [390, 844], [360, 740], [320, 568], [844, 390], [667, 375]].map(([width, height]) => ({ width, height }));
 
-test('everything can be reached while calling a race, on every size of screen', async ({ page }) => {
+/** Words the podium stands in front of, and drivers' names that are cut off on the board. */
+const unreadable = (page) => settled(page).then(() => page.evaluate(() => {
+  const shown = (selector) => [...document.querySelectorAll(selector)].filter((e) => e.checkVisibility({ visibilityProperty: true }));
+  const box = (e) => e.getBoundingClientRect();
+  const podium = shown('.rostrum .figure, .rostrum .block').map(box);
+  const behind = (a) => podium.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1);
+  const words = shown('.say > *, .ahead, .boldest, .scene .ways > *, .sheet').filter((e) => behind(box(e)));
+  const names = shown('.board li .name').filter((e) => box(e.querySelector('b')).right > box(e).right + 0.5);
+  return [...words, ...names].map((e) => e.textContent);
+}));
+/** A step of the call page, in every window: everything on it can be pressed and read. */
+const fits = (page) => inWindows(page, WINDOWS, async (message) => {
+  await expect.poll(() => covered(page, '.predict'), { message }).toEqual([]);
+  expect(await unreadable(page), message).toEqual([]);
+  await expectNoHorizontalOverflow(page);
+});
+
+test('everything can be reached and read while calling a race, on every size of screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); // everything stands where it ends up, without waiting for it to get there
   await choose(page, 'astonmartin', 'ALO');
   await page.goto('predict/2026/23'); // a long name, and a grid of 22
-  const fits = () => inWindows(page, WINDOWS, async (message) => {
-    await expect.poll(() => covered(page, '.predict'), { message }).toEqual([]);
-    await expectNoHorizontalOverflow(page);
-  });
   await press(page, 'With my heart');
-  await fits();
+  await fits(page);
   await press(page, 'Lock it in');
   await says(page, 'The model’s call');
-  await fits();
+  await fits(page);
   await press(page, 'Start the race');
   await says(page, 'Verstappen wins');
-  await fits();
+  await fits(page);
   await press(page, 'See the score');
   await expect(page.getByRole('slider', { name: 'Lap' })).toBeAttached();
-  await fits();
+  await fits(page);
+});
+
+test('and before a race, when there’s more to say', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await choose(page, 'astonmartin', 'ALO');
+  await beforeAbuDhabi(page);
+  await page.goto('predict/2026/23');
+  await says(page, 'Call the podium');
+  await fits(page);
+  await press(page, 'With my heart');
+  await press(page, 'Lock it in');
+  await says(page, 'The model’s call');
+  await fits(page);
+  await inWindows(page, WINDOWS, (message) => expect(page.getByRole('button', { name: 'Change my call' }), message).toBeVisible());
 });
 
 test('everything can be reached among the races, on every size of screen', async ({ page }) => {
