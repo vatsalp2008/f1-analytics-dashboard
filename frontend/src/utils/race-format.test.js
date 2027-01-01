@@ -1,4 +1,4 @@
-import { bestOf, finishClass, finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers, seasonPath } from './race-format';
+import { finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers } from './race-format';
 
 describe('race-format', () => {
   it('pads round numbers', () => {
@@ -16,31 +16,9 @@ describe('race-format', () => {
     expect(finishLabel(undefined)).toBe('—');
   });
 
-  it('classes finishes as podium, points, outside the points or not classified', () => {
-    expect(finishClass('3')).toBe('pod');
-    expect(finishClass('10')).toBe('pts');
-    expect(finishClass('11')).toBe('out');
-    expect(finishClass('DNF')).toBe('nc');
-  });
-
   it('formats race days without shifting the date across time zones', () => {
     expect(formatDay('2025-05-25')).toBe('25 May');
     expect(formatDay('')).toBe('');
-  });
-
-  it('finds the best Ferrari finish in a round, 99 when neither car was classified', () => {
-    const rounds = {
-      LEC: [{ round: 1, finish: '8' }, { round: 2, finish: 'DSQ' }],
-      HAM: [{ round: 1, finish: '10' }, { round: 2, finish: 'DSQ' }],
-    };
-    expect(bestOf(rounds, 1)).toBe(8);
-    expect(bestOf(rounds, 2)).toBe(99);
-    expect(bestOf(rounds, 3)).toBe(99);
-  });
-
-  it('links the default season to the home page and others to /season/:year', () => {
-    expect(seasonPath(2026, 2026)).toBe('/');
-    expect(seasonPath(2025, 2026)).toBe('/season/2025');
   });
 
   it('uses the entry list for races that have not run yet', () => {

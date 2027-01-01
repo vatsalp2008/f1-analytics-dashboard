@@ -1,17 +1,5 @@
 [
  {
-  "key": "hero-suzuka",
-  "file": "img/hero-suzuka.webp",
-  "caption": "Hamilton at Suzuka, 2025",
-  "title": "2025 Japan GP - Ferrari - Lewis Hamilton - FP1.jpg",
-  "author": "Liauzh",
-  "license": "CC BY-SA 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-  "source": "https://commons.wikimedia.org/wiki/File:2025_Japan_GP_-_Ferrari_-_Lewis_Hamilton_-_FP1.jpg",
-  "width": 2400,
-  "height": 1350
- },
- {
   "key": "hero-imola",
   "file": "img/hero-imola.webp",
   "caption": "Leclerc at Imola, 2025",
@@ -22,41 +10,5 @@
   "source": "https://commons.wikimedia.org/wiki/File:FIA_F1_Imola_2025_No._16_Leclerc_(cropped).jpg",
   "width": 2400,
   "height": 1087
- },
- {
-  "key": "lec-monza",
-  "file": "img/lec-monza.webp",
-  "caption": "Leclerc, Monza qualifying 2025",
-  "title": "Charles Leclerc 2025 Italian Grand Prix qualifying.jpg",
-  "author": "Eustace Bagge",
-  "license": "CC BY 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
-  "source": "https://commons.wikimedia.org/wiki/File:Charles_Leclerc_2025_Italian_Grand_Prix_qualifying.jpg",
-  "width": 1500,
-  "height": 1000
- },
- {
-  "key": "ham-monza",
-  "file": "img/ham-monza.webp",
-  "caption": "Hamilton, Monza qualifying 2025",
-  "title": "Lewis Hamilton 2025 Italian Grand Prix qualifying.jpg",
-  "author": "Eustace Bagge",
-  "license": "CC BY 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
-  "source": "https://commons.wikimedia.org/wiki/File:Lewis_Hamilton_2025_Italian_Grand_Prix_qualifying.jpg",
-  "width": 1500,
-  "height": 1000
- },
- {
-  "key": "night-singapore",
-  "file": "img/night-singapore.webp",
-  "caption": "Leclerc at Singapore, 2025",
-  "title": "2025 Singapore GP - Ferrari - Charles Leclerc - FP2.jpg",
-  "author": "Liauzh",
-  "license": "CC BY-SA 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-  "source": "https://commons.wikimedia.org/wiki/File:2025_Singapore_GP_-_Ferrari_-_Charles_Leclerc_-_FP2.jpg",
-  "width": 2200,
-  "height": 1238
  }
 ]

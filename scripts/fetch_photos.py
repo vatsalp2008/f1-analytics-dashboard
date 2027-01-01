@@ -1,8 +1,8 @@
-"""Download the site's photos from Wikimedia Commons and write credits.json.
+"""Download the race page's background photo from Wikimedia Commons and write credits.json.
 
 Every photo must carry a free licence (CC BY / CC BY-SA / CC0 / public domain);
 anything else is skipped. Images are resized by Commons, converted to WebP and
-saved to frontend/public/img/ with a credits.json the footer renders.
+saved to frontend/public/img/ with a credits.json the credits page shows.
 
 Usage:
     python scripts/fetch_photos.py [--out frontend/public/img]
@@ -25,11 +25,7 @@ FREE_LICENCE = re.compile(r"^(CC BY(-SA)? \d\.\d|CC0|Public domain)$")
 
 # key, Commons file title, width to request, caption shown in the credits
 PHOTOS = [
-    ("hero-suzuka", "2025 Japan GP - Ferrari - Lewis Hamilton - FP1.jpg", 2400, "Hamilton at Suzuka, 2025"),
     ("hero-imola", "FIA F1 Imola 2025 No. 16 Leclerc (cropped).jpg", 2400, "Leclerc at Imola, 2025"),
-    ("lec-monza", "Charles Leclerc 2025 Italian Grand Prix qualifying.jpg", 1500, "Leclerc, Monza qualifying 2025"),
-    ("ham-monza", "Lewis Hamilton 2025 Italian Grand Prix qualifying.jpg", 1500, "Hamilton, Monza qualifying 2025"),
-    ("night-singapore", "2025 Singapore GP - Ferrari - Charles Leclerc - FP2.jpg", 2200, "Leclerc at Singapore, 2025"),
 ]
 
 

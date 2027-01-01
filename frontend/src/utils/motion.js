@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react';
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+gsap.registerPlugin(useGSAP);
 
-export { gsap, ScrollTrigger, useGSAP };
-
-export const EASE = { out: 'power3.out', inOut: 'power2.inOut', snap: 'back.out(2.5)' };
+export { gsap, useGSAP };
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 

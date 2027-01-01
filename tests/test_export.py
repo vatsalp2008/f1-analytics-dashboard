@@ -151,14 +151,6 @@ def _race(rnd, finishes, status="completed", circuit="x", rho=0.5, grid_rho=0.6)
             if status == "completed" else None}
 
 
-def test_featured_race_is_ferraris_best_result_preferring_monaco_then_latest():
-    races = [_race(7, {"HAM": "1", "LEC": "4"}), _race(9, {"LEC": "1", "HAM": "DNF"}), _race(12, {"LEC": "2"})]
-    assert ex.pick_featured(races) == 9
-    races.append(_race(14, {"LEC": "1"}, circuit="monaco"))
-    assert ex.pick_featured(races) == 14
-    assert ex.pick_featured([_race(1, {}, status="scheduled")]) == 1
-
-
 def test_season_aggregate_counts_only_scored_races():
     races = [_race(1, {}, rho=0.8, grid_rho=0.6), _race(2, {}, rho=0.2, grid_rho=0.6), _race(3, {}, status="predicted")]
     agg = ex.season_aggregate(races)
@@ -170,7 +162,7 @@ def test_index_points_at_the_next_race_that_has_not_run(tmp_path):
     def season_file(year, races):
         (tmp_path / str(year)).mkdir()
         (tmp_path / str(year) / "season.json").write_text(json.dumps(
-            {"season": year, "aggregate": None, "featured": None, "races": races}))
+            {"season": year, "aggregate": None, "races": races}))
     season_file(2026, [{"round": 1, "name": "A", "date": "2026-03-08", "status": "completed"},
                        {"round": 2, "name": "B", "date": "2026-03-15", "status": "predicted"}])
     season_file(2099, [{"round": 1, "name": "Future GP", "date": "2099-03-08", "status": "predicted"}])

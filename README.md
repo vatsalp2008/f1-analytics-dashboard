@@ -1,22 +1,30 @@
-# F1 Analytics: can a model call Ferrari's Sunday?
+# F1 Analytics: your team's garage
 
 [![CI](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml)
 · Live site: **https://vatsalp2008.github.io/f1-analytics-dashboard/**
 
-A machine-learning race predictor, replayed against every Grand Prix of the 2025 and 2026 Formula 1
-seasons and published live after qualifying, wrapped in a Ferrari-themed fan site where you call the
-podium before the model does.
+Pick your Formula 1 team and your driver, and the site turns into their garage: every race of 2025 and 2026 in 3D,
+podiums to call against a machine-learning model, the title race under other rules, the news and the countdown to the
+next session. Behind it are a race predictor, tested on every Grand Prix of both seasons and published live after
+qualifying, and the car positions of all 47 races, packed small enough to be plain files.
 
-> Unofficial fan project. Not affiliated with, endorsed by or connected to Formula 1, the FIA or Scuderia Ferrari.
+> Unofficial fan project. Not affiliated with, endorsed by or connected to Formula 1, the FIA or any team.
 
 ## What's here
 
-- **The site** (React + Vite, static): a landing page per season (Hamilton at Suzuka, Ferrari's season race by
-  race, a real "heart vs model" replay of Ferrari's best race, every race scored, a season-by-season comparison,
-  #16 / #44 driver cards plus any driver you choose to follow) and a five-step **race page** for each round:
-  starting grid → your podium pick → the model's call → what happened → the score (you vs the model vs simply
-  copying the grid), with a lap-by-lap position chart. Races whose prediction is published but which haven't
-  run yet stop after the model's call until the result is in.
+- **Your garage** (React + Vite, static files): choose one of the eleven teams, then a driver, and the
+  site takes the team's colours and its own 2026 car. The choice stays on your device.
+- **The dashboard**, laid out like a pit wall:
+  - *the big screen*: any of the 47 races on a 3D track, from above or right behind your driver, with the running
+    order, gaps, flags and safety cars. Browsers without 3D, and slow devices, get a flat map
+  - *call the podium*: a different race each day that you haven't called yet, or the next one once it has qualified
+  - *title calculator*: the championship without sprints, or counting only the second half of the season
+  - *daily challenge*: name the circuit from its outline, a new one each day
+  - the next session in your own time with a forecast in race week, the news, your driver's season against their
+    team-mate, and their best moments, each of which plays on the big screen
+- **A race page for every round**, in five steps: starting grid → your podium pick → the model's call → what
+  happened → the score (you vs the model vs simply copying the grid), with a lap-by-lap position chart. Races whose
+  prediction is published but which haven't run yet stop after the model's call until the result is in.
 - **The model** (`utils/predictor.py`): per race, a gradient-boosted regressor (scikit-learn GBM or XGBoost)
   over 16 inputs — qualifying time and position, season average, recent form, momentum, sprint result,
   consistency, reliability, championship points, a track-specialist rating, start-position advantage and
@@ -62,7 +70,11 @@ of the predicted grid instead of being left out, and backtests use a neutral dry
 FastF1 (results, via Jolpica)  ─┐
 OpenF1 (lap times, team colours) ┼─> utils/predictor.py ─> utils/backtest.py ─> scripts/export_site_data.py
 Open-Meteo (live forecasts)    ─┘                                               └─> frontend/public/data/{season}/*.json
-                                                                                     └─> static React site
+
+OpenF1 (car positions, laps, tyres, flags) ─> utils/positions.py ─> utils/replay.py ─> scripts/export_replay.py
+                                                                     └─> frontend/public/data/replay/
+
+frontend/public/data ─> static React site <─ /api/news <─ frontend/worker (BBC Sport's feed, and the Guardian's with a key)
 ```
 
 **Why OpenF1?** Since 15 October 2026, F1's live-timing archive (`livetiming.formula1.com/static`) answers
@@ -120,6 +132,11 @@ f1env/bin/python scripts/export_replay.py --details-only              # rebuild 
 
 OpenF1's free tier allows 30 requests a minute; `utils/openf1.py` keeps to that.
 
+In the browser, `frontend/src/replay/decode.js` unpacks a race, `model.js` answers questions about any second of it
+(where a car is, who leads, by how much), `player.js` is the clock, and `engine/` draws it: `TrackView.js`
+in 3D or `FlatView.js` as a map. None of the first three knows about the page or the drawing, so they're tested
+against the values Python packed.
+
 ## Run it
 
 ```bash
@@ -127,7 +144,7 @@ python3 -m venv f1env
 npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
-f1env/bin/python scripts/fetch_photos.py       # licensed photos -> frontend/public/img (+ credits.json)
+f1env/bin/python scripts/fetch_photos.py       # the race pages' photo -> frontend/public/img (+ credits.json)
 f1env/bin/python -I scripts/fetch_driver_photos.py  # a face and a cut-out for every driver -> frontend/public/img/drivers
 f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> frontend/public/img/teams (macOS 14+)
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
@@ -137,9 +154,9 @@ f1env/bin/python scripts/export_site_data.py --season 2026 --extras   # only qua
 npm run dev                               # FastAPI on :8000 + site on http://localhost:5173
 ```
 
-The landing and race pages only need the exported JSON, so `npm run dev --prefix frontend` alone is enough
-to browse them. The telemetry replay needs the backend, and races that aren't already cached may fail to load
-without an F1 TV login (see above).
+Everything but the telemetry replay runs from the exported files, so `npm run dev --prefix frontend` alone is enough.
+The dev server answers `/api/news` itself, with the hosted worker's own code. The telemetry replay needs the backend,
+and races that aren't already cached may fail to load without an F1 TV login (see above).
 
 Other entry points: `f1env/bin/python scripts/predict_race.py --season 2026 --round 6` (one race, live
 forecast), `f1env/bin/python scripts/run_backtest.py 2026` (backtest table in the terminal) and
@@ -152,10 +169,11 @@ The legacy desktop replay GUI needs two more packages: `pip install -r requireme
 ```bash
 f1env/bin/python -m pytest -q             # scoring, season metrics, exporters, replay repair, and the published data:
                                           # every race replays, results add up to the official standings
-npm test --prefix frontend                # podium scoring, formatting, data loading
+npm test --prefix frontend                # replays against Python's values, best moments, the title calculator against
+                                          # the official table, text contrast in all 11 team themes, news, scoring
 npm run lint --prefix frontend
-npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, clicks through it
-                                          # (desktop, phone, reduced motion); locally uses your Google Chrome
+npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, then picks a team, plays a race, calls
+                                          # a podium... (desktop, phone, reduced motion); locally uses your Google Chrome
 ```
 
 ### Continuous integration and deployment
@@ -164,7 +182,12 @@ Every pull request and every push to `main` runs [`ci.yml`](.github/workflows/ci
 then lint, unit tests and the Playwright smoke tests against the production build. When `main` passes,
 [`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
 (one-time setup: repo **Settings → Pages → Source: GitHub Actions**). The hosted build has no Python
-backend, so its replay page explains how to run the replay locally instead.
+backend, so its telemetry page explains how to run that replay locally instead.
+
+GitHub Pages can't run the news worker, so there the news panel links to BBC Sport. `frontend/wrangler.jsonc` has the
+settings for Cloudflare, which can: it serves the same files, runs `worker/index.js` for `/api`, and keeps each answer
+for half an hour, so the news sites are rarely asked. Guardian stories need a free developer key, set as the secret
+`GUARDIAN_KEY`; without it the panel shows the BBC's only.
 
 From March to December, [`race-weekend.yml`](.github/workflows/race-weekend.yml) runs every four hours from
 Friday to Monday. It only touches rounds whose state changed: once qualifying is published it commits the
@@ -183,9 +206,12 @@ utils/              predictor, backtest, circuits (per-circuit tuning, configs f
 scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
                     fetch_photos.py, fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
 backend/            FastAPI: telemetry replay + predictions API
-frontend/src/       pages/ (Landing, RaceFlow, ReplayPage), components/rosso/, styles/rosso.css
-frontend/public/    data/seasons.json, data/calendar.json, data/{2025,2026}/*.json, data/replay/ (all exported),
-                    img/ (photos + credits.json)
+frontend/src/       garage/ (choosing a team and driver, the backdrop), dashboard/ (a file per panel), play/ (title
+                    calculator, daily challenge), replay/ (reads and draws races), pages/ (race page, telemetry replay,
+                    credits), teams.js (names, colours, drivers), styles/
+frontend/worker/    the news, for the one address that isn't a file
+frontend/public/    data/seasons.json, data/calendar.json, data/circuits.json, data/{2025,2026}/*.json, data/replay/
+                    (all exported), img/ (photos + credits.json), fonts/
 backtest_results/   saved backtest runs
 tests/              pytest suite
 frontend/e2e/       Playwright smoke tests
@@ -198,16 +224,16 @@ desktop/            legacy Arcade replay GUI
 - Race results: [FastF1](https://github.com/theOehrly/Fast-F1) via the [Jolpica F1 API](https://api.jolpi.ca/ergast/)
 - Lap data, car positions, qualifying sectors, calendar and team colours: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0
 - Circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT)
-- Photos: Wikimedia Commons, CC BY / CC BY-SA — authors and licences in `frontend/public/img/credits.json`
-  and in the site footer
+- Photos: Wikimedia Commons, CC BY / CC BY-SA. The site's credits page (`/credits`) names every author and licence,
+  from the `credits.json` files in `frontend/public/img`
 - Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
-  CC0, cropped around the face with Apple's Vision framework — credits in `frontend/public/img/drivers/credits.json`
-  and in the footer
+  CC0, cropped around the face with Apple's Vision framework
 - Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds
-  — credits in `frontend/public/img/teams/credits.json`
+- News: [BBC Sport](https://www.bbc.co.uk/sport/formula1)'s RSS feed, whole and in its own order
+- Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License
 - Weather forecasts: [Open-Meteo](https://open-meteo.com)
 - Replay viewer: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) by Tom Shaw
-- Layout inspiration: Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble
+- Race page layout inspired by Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble
 
 ## Licence
 

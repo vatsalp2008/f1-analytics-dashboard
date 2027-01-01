@@ -5,7 +5,8 @@ calendar. It now hangs off Jolpica's circuitId, which is stable across seasons,
 so a race at Monaco gets Monaco's tuning whatever its round number or event
 name ("Spanish Grand Prix" was Barcelona in 2025 and Madrid in 2026).
 
-Circuits not listed here (a new venue) get the defaults and no outline.
+Circuits not listed here (a new venue) get the defaults and no outline. Add them
+to PLACES in utils/circuit_outlines.py too, so the site knows what to call them.
 """
 from __future__ import annotations
 
@@ -59,6 +60,9 @@ CIRCUITS: dict[str, Circuit] = {
     # New for 2026: no tuning history yet, so defaults.
     "madring": Circuit("es-2026"),
     "sepang": Circuit("my-1999"),
+    # Back for 2027.
+    "portimao": Circuit("pt-2008"),
+    "istanbul": Circuit("tr-2005"),
 }
 
 

@@ -4,6 +4,7 @@ import RaceMenu from '../components/RaceMenu';
 import ReplayEngine from '../components/ReplayEngine';
 import { validateEvents, validateTelemetry } from '../utils/api-validation';
 import { API_BASE, IS_PUBLIC_BUILD } from '../utils/data-source';
+import OldPage from './OldPage';
 
 /**
  * The original telemetry replay, inside the new shell. It needs the local
@@ -11,7 +12,7 @@ import { API_BASE, IS_PUBLIC_BUILD } from '../utils/data-source';
  * with an F1 TV login since Oct 2026, so uncached races may not load.
  */
 export default function ReplayPage() {
-  return IS_PUBLIC_BUILD ? <LocalOnly /> : <LiveReplay />;
+  return <OldPage>{IS_PUBLIC_BUILD ? <LocalOnly /> : <LiveReplay />}</OldPage>;
 }
 
 /** The hosted site has no Python backend, so explain how to run the replay locally. */

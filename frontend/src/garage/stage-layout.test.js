@@ -1,0 +1,59 @@
+import { TEAMS } from '../teams';
+import { fitWord, stageLayout, stageVars, STRETCHES } from './stage-layout';
+
+const WINDOWS = [[1440, 900], [1920, 1080], [2560, 1440], [1280, 720], [1024, 768], [820, 1180], [390, 844], [320, 568], [844, 390]];
+// About how wide Archivo Black capitals are at each stretch, per pixel of type size
+const widths = (name) => STRETCHES.map((s) => name.length * 0.78 * (s / 100));
+
+describe('stageLayout', () => {
+  it.each(WINDOWS)('keeps the car in a %i by %i window', (vw, vh) => {
+    const dash = stageLayout('dash', vw, vh);
+    expect(dash.left + dash.car / 2).toBeLessThanOrEqual(vw + 0.5);
+    expect(dash.left - dash.car / 2).toBeGreaterThanOrEqual(0);
+    expect(dash.floor).toBeLessThan(vh * 0.45); // room for the tiles
+    const pick = stageLayout('pick', vw, vh);
+    expect(pick.floor).toBeLessThan(vh);
+    expect(pick.left).toBe(vw / 2);
+  });
+});
+
+test('choosing a driver on an upright phone: the question, the lettering, then the names', () => {
+  for (const [vw, vh] of [[390, 844], [412, 915], [360, 740], [320, 568], [820, 1180], [768, 1024]]) {
+    const { word, floor } = stageLayout('pick', vw, vh);
+    expect(word.base - word.caps).toBeGreaterThan(20 + 26); // under the question
+    expect(word.base).toBeLessThan(floor - vh * 0.47 - 46 * 0.92 - 24 - 14); // over the names
+  }
+});
+
+test('a phone on its side has the garage of a big screen, only smaller', () => {
+  for (const view of ['pick', 'dash']) {
+    expect(stageLayout(view, 844, 390)).toEqual(stageLayout(view, 844, 390, false));
+    expect(stageLayout(view, 844, 390).car).toBeLessThan(844 * 0.7);
+  }
+});
+
+describe('fitWord', () => {
+  it.each(TEAMS.map((t) => t.name))('fits %s into every window', (name) => {
+    for (const [vw, vh] of WINDOWS) {
+      for (const view of ['dash', 'pick']) {
+        const { word } = stageLayout(view, vw, vh);
+        const { stretch, size, gap } = fitWord(widths(name), name.length, word.width, word.caps);
+        expect(size * widths(name)[STRETCHES.indexOf(stretch)] + gap * name.length).toBeLessThanOrEqual(word.width + 0.5);
+        expect(size * 0.69).toBeLessThanOrEqual(word.caps + 0.5);
+      }
+    }
+  });
+
+  it('stretches short names before spacing them, and squeezes long ones', () => {
+    expect(fitWord(widths('Audi'), 4, 900, 100)).toMatchObject({ stretch: 125 });
+    expect(fitWord(widths('Aston Martin'), 12, 900, 100).stretch).toBeLessThan(100);
+  });
+});
+
+test('stageVars turns it all into style values', () => {
+  const layout = stageLayout('dash', 1440, 900);
+  const vars = stageVars(layout, { stretch: 100, size: 80, gap: 2 }, 1440);
+  expect(vars['--floor']).toBe(`${layout.floor}px`);
+  expect(vars['--word-left']).toBe('37.44px'); // the page's gutter
+  expect(Object.values(vars).join()).not.toMatch(/NaN|undefined/);
+});
