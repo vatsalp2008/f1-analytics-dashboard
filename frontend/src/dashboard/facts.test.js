@@ -1,5 +1,5 @@
 import { readData } from '../testing/data';
-import { againstMate, lastResults, momentText, nextSession, raceToCall, storiesAbout, timeLeft } from './facts';
+import { againstMate, howLong, lastResults, momentText, nextSession, raceToCall, storiesAbout, timeLeft } from './facts';
 
 const season = {
   season: 2030,
@@ -39,17 +39,28 @@ describe('againstMate', () => {
 });
 
 describe('raceToCall', () => {
-  const none = () => false;
-  it('is the next race once the model has called it', () => {
-    expect(raceToCall(season, { season: 2030, round: 3 }, none, '2030-01-01')).toEqual({ season: 2030, round: 3, upcoming: true });
+  const next = { season: 2030, round: 3 };
+  const locked = (...rounds) => Object.fromEntries(rounds.map((round) => [`2030/${round}`, { pick: ['AAA', 'BBB', 'CCC'], step: 1 }]));
+  const unseen = [{ season: 2030, round: 2, short: 'Race 2' }];
+
+  it('is the next race once the model has called it, until you have too', () => {
+    expect(raceToCall(season, next, {}, [], '2030-01-01')).toEqual({ ...next, state: 'next' });
+    expect(raceToCall(season, next, { '2030/3': { pick: ['AAA', null, null], step: 0 } }, [], '2030-01-01').state).toBe('next'); // still choosing
+    expect(raceToCall(season, next, locked(3), [], '2030-01-01')).toEqual({ ...next, state: 'called' });
+  });
+
+  it('is a race run since you called it, unless the next one still needs your call', () => {
+    expect(raceToCall(season, null, locked(2), unseen, '2030-01-01')).toEqual({ season: 2030, round: 2, state: 'run' });
+    expect(raceToCall(season, next, locked(2, 3), unseen, '2030-01-01')).toEqual({ season: 2030, round: 2, state: 'run' });
+    expect(raceToCall(season, next, locked(2), unseen, '2030-01-01').state).toBe('next');
   });
 
   it('is otherwise a finished race you haven’t called, a different one each day', () => {
-    const days = ['2030-01-01', '2030-01-02'].map((d) => raceToCall(season, null, none, d).round);
-    expect(new Set(days)).toEqual(new Set([1, 2]));
-    for (const d of ['2030-01-01', '2030-01-02']) expect(raceToCall(season, null, (s, r) => r === 1, d).round).toBe(2);
-    expect(raceToCall(season, null, () => true, '2030-01-01')).not.toBeNull(); // all called: go round again
-    expect(raceToCall({ season: 2030, races: [] }, null, none, '2030-01-01')).toBeNull();
+    const days = ['2030-01-01', '2030-01-02'];
+    expect(new Set(days.map((d) => raceToCall(season, null, {}, [], d).round))).toEqual(new Set([1, 2]));
+    for (const d of days) expect(raceToCall(season, null, locked(1), [], d)).toEqual({ season: 2030, round: 2, state: 'open' });
+    expect(raceToCall(season, null, locked(1, 2), [], days[0])).not.toBeNull(); // all called: go round again
+    expect(raceToCall({ season: 2030, races: [] }, null, {}, [], days[0])).toBeNull();
   });
 });
 
@@ -74,6 +85,11 @@ test('nextSession: the one under way, else the next to start', () => {
 test('timeLeft', () => {
   expect(timeLeft(((2 * 24 + 3) * 3600 + 4 * 60 + 5) * 1000 + 999)).toEqual({ days: 2, hours: 3, minutes: 4, seconds: 5 });
   expect(timeLeft(-5)).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+});
+
+test('howLong says it in the biggest unit', () => {
+  const hour = 3600000;
+  expect([50 * hour, 25 * hour, 23.9 * hour, hour, 0.5 * hour, 30000].map(howLong)).toEqual(['2 days', '1 day', '23 hours', '1 hour', '30 minutes', '0 minutes']);
 });
 
 test('storiesAbout: whole names only, accents or not', () => {

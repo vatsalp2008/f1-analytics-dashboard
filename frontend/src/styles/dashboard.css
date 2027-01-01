@@ -90,11 +90,16 @@
 }
 
 /* ── call the podium ── */
-.podium-tile { container: podium / inline-size; display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); column-gap: 14px; }
+.podium-tile { container: podium / inline-size; display: grid; grid-template: auto auto minmax(0, 1fr) auto / auto minmax(0, 1fr); column-gap: 14px; }
 .podium-tile h2, .podium-tile p { grid-column: 1 / -1; }
+.podium-tile h2 a::after { content: ""; position: absolute; inset: 0; z-index: 1; } /* the whole tile leads there */
+.podium-tile h2 a:focus-visible { outline: none; }
+.podium-tile h2 a:focus-visible::after { outline: 3px solid var(--prim); outline-offset: -3px; border-radius: 18px; }
 .podium-tile p { font-size: 13.5px; line-height: 1.35; margin-bottom: 6px; }
+.podium-tile p:last-child { margin: 7px 0 0; }
+.podium-tile p .link { position: relative; z-index: 2; }
 .times { width: 128px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.times li { display: grid; grid-template-columns: 11px 5px 1fr auto; gap: 7px; align-items: center; height: 23px; }
+.times li { display: grid; grid-template-columns: 11px 5px 1fr auto; gap: 7px; align-items: center; height: 21px; }
 @container podium (max-width: 212px) {
   .times { width: 64px; } /* so that there's room for a podium */
   .times .gap { display: none; }
@@ -107,7 +112,7 @@
 }
 .podium .shape img { width: 100%; filter: brightness(0); transition: filter .5s; -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 .podium .step b { position: relative; display: grid; place-items: center; height: var(--h); border-radius: 9px 9px 0 0; background: linear-gradient(180deg, var(--prim), color-mix(in srgb, var(--prim) 45%, #000)); color: var(--ink); font-size: 19px; }
-.podium-tile:hover .shape, .podium-tile:hover .shape img, .podium-tile:focus-visible .shape, .podium-tile:focus-visible .shape img { filter: none; }
+.podium-tile:is(:hover, :has(h2 a:focus-visible)) .shape, .podium-tile:is(:hover, :has(h2 a:focus-visible)) .shape img, .podium[data-own] .shape, .podium[data-own] .shape img { filter: none; }
 
 /* ── play ── */
 .calc-tile, .daily-tile { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -181,7 +186,7 @@
   .dash .bar .next { display: none; }
   .wall { grid-template-columns: minmax(0, 1fr); }
   .wall .watch { height: 500px; }
-  .low { grid-template-columns: minmax(0, 1fr); }
+  .low { grid-template: 272px / minmax(0, 1fr); } /* the podium first, with room to stand up */
   .chip { padding: 6px 12px; font-size: 14px; }
   .mid, .side { max-height: none; }
   .grow { max-height: 440px; }

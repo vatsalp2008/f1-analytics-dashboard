@@ -1,4 +1,5 @@
 /** What the dashboard says about a driver, a race weekend and a moment, worked out from the site's data. */
+import { callId, isLocked } from '../predict/calls';
 import { count, ordinal } from '../utils/format';
 
 const placed = (finish) => /^\d+$/.test(String(finish ?? ''));
@@ -37,17 +38,23 @@ export function againstMate(season, code) {
 }
 
 /**
- * The race to call on the dashboard: the next one if its qualifying is over, else a
- * different finished race each day, from those the visitor hasn't called yet.
+ * The race on the podium tile, and where the visitor stands with it. First the next one, if its qualifying is over and
+ * they haven't called it ('next'). Then one they did call and haven't seen the score of: `unseen`, from tally(), lists those
+ * ('run'), or the next again, until it has been run ('called'). Otherwise a different finished race each day, from those
+ * not called yet ('open').
  */
-export function raceToCall(season, next, called, day) {
-  if (next) return { season: next.season, round: next.round, upcoming: true };
+export function raceToCall(season, next, calls, unseen, day) {
+  const called = (year, round) => isLocked(calls[callId(year, round)]);
+  const said = next && called(next.season, next.round);
+  if (next && !said) return { season: next.season, round: next.round, state: 'next' };
+  if (unseen.length) return { season: unseen[0].season, round: unseen[0].round, state: 'run' };
+  if (said) return { season: next.season, round: next.round, state: 'called' };
   const done = season.races.filter((r) => r.status === 'completed');
   const open = done.filter((r) => !called(season.season, r.round));
   const from = open.length ? open : done;
   if (!from.length) return null;
   const number = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000);
-  return { season: season.season, round: from[(number * 5) % from.length].round, upcoming: false };
+  return { season: season.season, round: from[(number * 5) % from.length].round, state: 'open' };
 }
 
 /** "Passed Russell for the lead", "Gained 7 places on lap one", "Won the race". `name` turns a code into a surname. */
