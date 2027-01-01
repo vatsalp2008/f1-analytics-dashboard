@@ -1,15 +1,20 @@
 import { useRef, useState } from 'react';
 
 const STILL = 6; // pixels: a press that moves less than this is a click
+const under = ({ clientX, clientY }) => {
+  const drop = document.elementFromPoint(clientX, clientY)?.closest('[data-drop]')?.dataset.drop;
+  return drop === undefined ? null : Number(drop);
+};
 
 /**
  * Pick a driver up with the mouse or a pen, from anything with data-driver, and set them down on anything
- * with data-drop. Fingers press instead, because they also have to scroll.
+ * with data-drop, which is a number. Fingers press instead, because they also have to scroll.
  *
  * Put `hold` on an element around both, and `figure` on whatever should follow the pointer.
- * `carried` is {code, over}, `over` being the data-drop they're above, if any. `onDrop(code, over)` gets null for a drop anywhere else.
+ * `carried` is {code, over}, `over` being the data-drop they're above, or null. `onDrop(code, over)` is told where they
+ * were let go. Where things move out of the way of who is being carried, `spot(event)` says which place the pointer is at instead.
  */
-export function useCarry(onDrop) {
+export function useCarry(onDrop, spot = under) {
   const [carried, setCarried] = useState(null);
   const press = useRef(null);
   const node = useRef(null);
@@ -25,11 +30,10 @@ export function useCarry(onDrop) {
     if (!from || e.button !== 0 || e.pointerType === 'touch') return;
     const held = { code: from.dataset.driver, x: e.clientX, y: e.clientY, moved: false };
     press.current = held;
-    const under = ({ clientX, clientY }) => document.elementFromPoint(clientX, clientY)?.closest('[data-drop]')?.dataset.drop ?? null;
     const move = (ev) => {
       if (!held.moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < STILL) return;
       Object.assign(held, { x: ev.clientX, y: ev.clientY, moved: true });
-      const over = under(ev);
+      const over = spot(ev);
       setCarried((was) => (was && was.over === over ? was : { code: held.code, over }));
       place();
     };
@@ -41,9 +45,8 @@ export function useCarry(onDrop) {
     const listeners = {
       pointermove: move,
       pointerup: (ev) => {
-        const over = held.moved ? under(ev) : null;
         stop();
-        if (held.moved) onDrop(held.code, over === null ? null : Number(over));
+        if (held.moved) onDrop(held.code, spot(ev));
       },
       pointercancel: stop,
       keydown: (ev) => { if (ev.key === 'Escape') stop(); },

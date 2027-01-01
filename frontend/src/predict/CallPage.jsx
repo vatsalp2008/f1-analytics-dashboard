@@ -12,6 +12,7 @@ import { callable, callId, isLocked, resumeAt, useCalls } from './calls';
 import { withEveryone } from './facts';
 import { useSeasons } from './useSeasons';
 import '../styles/screen.css';
+import '../styles/podium.css';
 import '../styles/predict.css';
 
 const WALLS = ['podium', 'podiums', 'finish', 'score']; // what the stage makes room for, step by step
