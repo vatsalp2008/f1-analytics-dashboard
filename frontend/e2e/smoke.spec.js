@@ -1,42 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { choose, expect, expectNoHorizontalOverflow, garage, inWindows, NEWS, reducedMotion, story, test } from './site';
 
-const story = (n, title, text = '') => ({ title, text, link: `https://example.com/${n}`, date: '2026-12-29T08:59:30.000Z' });
-const NEWS = {
-  bbc: { stories: [story(1, 'First in the BBC’s order', 'And what it says'), story(2, 'Second in the BBC’s order'), story(3, 'Third in the BBC’s order')] },
-  guardian: null,
-};
-const reducedMotion = () => test.info().project.name === 'reduced-motion';
-
-// Fail any test that throws in the page, and never ask the real news sites.
-test.beforeEach(async ({ page }) => {
-  page.on('pageerror', (err) => { throw err; });
-  await page.route('**/api/news', (route) => route.fulfill({ json: NEWS }));
-});
-
-const choose = (page, team, driver) => page.addInitScript((choice) => {
-  if (!window.localStorage.getItem('garage-choice')) window.localStorage.setItem('garage-choice', choice);
-}, JSON.stringify({ team, driver }));
-
-const garage = (page, name) => page.getByRole('heading', { level: 1, name });
 const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
 
-async function expectNoHorizontalOverflow(page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-}
-
-/** Buttons drawn over something else in their tile, and anything that runs out of its tile. */
+/** Buttons and links drawn over something else in their tile, and anything that runs out of its tile. */
 const clashes = (page) => page.evaluate(() => {
   const found = [];
   for (const tile of document.querySelectorAll('.tile, .watch')) {
     const edge = tile.getBoundingClientRect();
-    const parts = [...tile.querySelectorAll('h2, p, li, button, .count > div, .podium')]
+    const parts = [...tile.querySelectorAll('h2, p, li, button, a.key, .count > div, .podium')]
       .filter((e) => e.offsetParent && !e.closest('.scroller, [aria-hidden="true"]:not(.podium)'))
       .map((e) => ({ e, name: `${tile.className} "${e.textContent.slice(0, 30)}"`, box: e.getBoundingClientRect() }));
     for (const { name, box } of parts) {
       if (box.left < edge.left - 1 || box.right > edge.right + 1 || box.top < edge.top - 1 || box.bottom > edge.bottom + 1) found.push(`${name} runs out`);
     }
-    for (const a of parts.filter((x) => x.e.tagName === 'BUTTON')) {
+    for (const a of parts.filter((x) => x.e.matches('button, a.key'))) {
       for (const b of parts) {
         const [w, h] = [Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left), Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)];
         if (a.e !== b.e && w > 2 && h > 2) found.push(`${a.name} covers ${b.name}`);
@@ -114,6 +91,24 @@ test('the big screen shows a race: play, pause, jump, change race', async ({ pag
   await expect(screen.locator('.lap')).toContainText(reducedMotion() ? 'Lights out in a moment' : /Lights out in a moment|Lap 1 of 78/);
 });
 
+test('the big screen leads to the race’s own page, at the same second, and to all races', async ({ page }) => {
+  await choose(page, 'ferrari', 'LEC');
+  await page.goto('./');
+  const screen = page.getByRole('region', { name: 'Watch a race' });
+  if (!reducedMotion()) await screen.getByRole('button', { name: 'Pause' }).click();
+  await screen.getByRole('combobox', { name: 'Race to watch' }).selectOption('2026/9');
+  await screen.getByRole('button', { name: 'Follow Leclerc' }).click();
+  await screen.getByRole('slider', { name: 'Race time' }).fill('1500');
+  await screen.getByRole('link', { name: 'Open this race on its own page' }).click();
+  await expect(page).toHaveURL(/replay\/2026\/9\?t=15\d\d&driver=LEC$/);
+  await expect(garage(page, 'British Grand Prix 2026')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Follow Leclerc' })).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await screen.getByRole('link', { name: 'All races' }).click();
+  await expect(page).toHaveURL(/replay\/2026$/);
+  await expect(garage(page, 'Which race?')).toBeVisible();
+});
+
 test('a best moment plays on the big screen, with the camera on the driver', async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
   await page.goto('./');
@@ -171,13 +166,10 @@ test('the dashboard fits, on every size of screen', async ({ page }) => {
   await expect(page.locator('.next-tile')).toContainText(/Grand Prix|season is over/);
   await expect(page.locator('.podium-tile .times li')).toHaveCount(5);
   await expect(page.locator('.watch .order li').first()).toBeVisible();
-  const own = page.viewportSize();
-  const sizes = test.info().project.name === 'desktop' ? [own, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }] : [own];
-  for (const size of sizes) {
-    await page.setViewportSize(size);
-    await expect.poll(() => clashes(page), { message: `${size.width}×${size.height}` }).toEqual([]);
+  await inWindows(page, [{ width: 1440, height: 900 }, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }], async (message) => {
+    await expect.poll(() => clashes(page), { message }).toEqual([]);
     await expectNoHorizontalOverflow(page);
-  }
+  });
   await page.getByRole('link', { name: 'Photo and data credits' }).click();
   await expect(garage(page, 'Credits')).toBeVisible();
   await expect(page.getByText('unofficial fan project')).toBeVisible();
@@ -255,9 +247,4 @@ test('your driver is highlighted on the race page', async ({ page }) => {
   await page.goto('race/2026/23');
   await expect(page.locator('.gslot.fav')).toHaveCount(1);
   await expect(page.locator('.gslot.fav')).toContainText('NOR');
-});
-
-test('the hosted build explains that the telemetry replay runs locally', async ({ page }) => {
-  await page.goto('replay');
-  await expect(page.getByRole('heading', { name: 'Runs on your own machine' })).toBeVisible();
 });

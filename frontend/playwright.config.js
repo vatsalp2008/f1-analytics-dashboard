@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Smoke tests run against the same static build GitHub Pages serves:
-// public mode (no backend) under the /f1-analytics-dashboard/ sub-path.
+// Smoke tests run against the same static build GitHub Pages serves, under the
+// /f1-analytics-dashboard/ sub-path.
 const BASE_PATH = '/f1-analytics-dashboard/';
 const PORT = 4173;
 const CI = !!process.env.CI;
@@ -11,6 +11,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
+  // Several browsers at once, drawing 3D without a graphics card, take a while to get going
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}${BASE_PATH}`,
@@ -25,7 +28,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `npm run build:pages && npx vite preview --port ${PORT} --strictPort`,
-    env: { BASE_PATH, VITE_PUBLIC_BUILD: 'true' },
+    env: { BASE_PATH },
     url: `http://localhost:${PORT}${BASE_PATH}`,
     reuseExistingServer: !CI,
     timeout: 120_000,
