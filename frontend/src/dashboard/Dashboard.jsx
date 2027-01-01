@@ -4,11 +4,11 @@ import { useArrivalFocus } from '../garage/useArrivalFocus';
 import { dayOf } from '../play/daily';
 import { loadCalendar, loadCircuits, loadMoments, loadReplayIndex, useLoaded } from '../utils/data-source';
 import { lastName } from '../utils/format';
-import { gsap, readStore, useGSAP } from '../utils/motion';
+import { gsap, useGSAP } from '../utils/motion';
 import CalculatorTile from './CalculatorTile';
 import DailyTile from './DailyTile';
 import DriverTile from './DriverTile';
-import { nextSession, raceToCall } from './facts';
+import { nextSession } from './facts';
 import MomentsTile from './MomentsTile';
 import NewsTile from './NewsTile';
 import NextRaceTile from './NextRaceTile';
@@ -19,8 +19,6 @@ import WatchTile from './WatchTile';
 import '../styles/dashboard.css';
 
 const LEAD_UP = 7; // seconds shown before a best moment
-
-const called = (season, round) => readStore(`rosso-pick-${season}-${round}`, []).length === 3;
 
 /** The pit wall: one big screen, and everything around it that a fan of this team and driver would want. */
 export default function Dashboard({ team, driver, facts, reduced, arriving }) {
@@ -37,7 +35,6 @@ export default function Dashboard({ team, driver, facts, reduced, arriving }) {
   const latest = races?.at(-1);
   const showing = chosen ?? (latest ? { season: latest.season, round: latest.round, cue: null } : null);
   const next = calendar ? nextSession(calendar, now) : null;
-  const call = facts && (facts.season ? raceToCall(facts.season, facts.next, called, day) : null);
   const name = lastName(facts?.drivers[driver]?.name ?? driver);
   const names = useMemo(() => [team.name, ...team.drivers.map((code) => lastName(facts?.drivers[code]?.name))], [team, facts]);
 
@@ -62,7 +59,7 @@ export default function Dashboard({ team, driver, facts, reduced, arriving }) {
       <div className="wall">
         <WatchTile ref={screen} races={races} showing={showing} driver={driver} name={name} accent={team.word[0]} reduced={reduced} onShow={setChosen} />
         <div className="low">
-          <PodiumTile call={call} />
+          <PodiumTile facts={facts} day={day} />
           <CalculatorTile season={facts?.season} driver={driver} reduced={reduced} />
           <DailyTile key={day} circuits={circuits} day={day} />
         </div>

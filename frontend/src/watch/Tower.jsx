@@ -1,25 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ordinal } from '../utils/format';
+import { useSliding } from '../utils/useSliding';
 import { FLAGS, gapText, TYRES } from '../replay/words';
 
 /** A tyre the way fans know it: the compound's letter in its colour. */
 export function Tyre({ compound, title }) {
   return <i className="tyre" data-compound={compound} title={title}>{compound}</i>;
-}
-
-/** Slide rows to their new places when cars change position. */
-function useSliding(list, order, still) {
-  const places = useRef(new Map());
-  useLayoutEffect(() => {
-    const rows = [...list.current.children];
-    const height = rows[0]?.offsetHeight ?? 0;
-    order.forEach((car, place) => {
-      const was = places.current.get(car);
-      places.current.set(car, place);
-      if (still || was === undefined || was === place) return;
-      rows[place].animate([{ transform: `translateY(${(was - place) * height}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-    });
-  });
 }
 
 /** What the last column says about a car. */

@@ -108,11 +108,11 @@ def test_momentum_sign_rewards_improvement():
 
 def test_driver_summaries_from_exported_races():
     races = [
-        {"round": 1, "modelOrder": ["LEC", "HAM"], "result": [
+        {"round": 1, "grid": ["HAM", "LEC"], "modelOrder": ["LEC", "HAM"], "result": [
             {"code": "LEC", "name": "Charles Leclerc", "team": "Ferrari", "color": "#e8002d", "number": "16", "grid": 2, "finish": "1", "points": 25.0},
             {"code": "HAM", "name": "Lewis Hamilton", "team": "Ferrari", "color": "#e8002d", "number": "44", "grid": 4, "finish": "DNF", "points": 0.0},
         ]},
-        {"round": 2, "modelOrder": ["HAM", "LEC"], "result": [
+        {"round": 2, "grid": ["LEC", "HAM"], "modelOrder": ["HAM", "LEC"], "result": [
             {"code": "LEC", "name": "Charles Leclerc", "team": "Ferrari", "color": "#e8002d", "number": "16", "grid": 1, "finish": "5", "points": 10.0},
             {"code": "HAM", "name": "Lewis Hamilton", "team": "Ferrari", "color": "#e8002d", "number": "44", "grid": 3, "finish": "3", "points": 15.0},
         ]},
@@ -122,3 +122,11 @@ def test_driver_summaries_from_exported_races():
     assert d["LEC"]["avgPredicted"] == 1.5 and d["LEC"]["avgModelError"] == 1.5  # (|1-1| + |2-5|) / 2
     assert d["HAM"]["notClassified"] == 1 and d["HAM"]["podiums"] == 1
     assert d["HAM"]["avgModelError"] == 2.0  # only the classified round counts: |1-3|
+
+
+def test_qualifying_places_come_from_the_grid_until_the_stats_are_in():
+    row = {"name": "", "team": "", "color": "", "number": "", "grid": 1, "finish": "1", "points": 0.0}
+    race = {"round": 1, "grid": ["LEC", "HAM"], "modelOrder": ["LEC", "HAM"], "result": [{**row, "code": "HAM"}, {**row, "code": "LEC"}]}
+    places = lambda races: {code: d["rounds"][0]["quali"] for code, d in driver_summaries(races).items()}  # noqa: E731
+    assert places([race]) == {"LEC": 1, "HAM": 2}
+    assert places([{**race, "quali": {"LEC": {"pos": 1}}}]) == {"LEC": 1, "HAM": None}, "with the stats in, no time means no place"

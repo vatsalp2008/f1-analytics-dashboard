@@ -1,9 +1,9 @@
-import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, story, test } from './site';
+import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, settled, story, test } from './site';
 
 const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
 
 /** Buttons and links drawn over something else in their tile, and anything that runs out of its tile. */
-const clashes = (page) => page.evaluate(() => {
+const clashes = (page) => settled(page).then(() => page.evaluate(() => {
   const found = [];
   for (const tile of document.querySelectorAll('.tile, .watch')) {
     const edge = tile.getBoundingClientRect();
@@ -21,7 +21,7 @@ const clashes = (page) => page.evaluate(() => {
     }
   }
   return found;
-});
+}));
 
 // The race on the big screen is a flat map, which is quicker to draw, except in the tests about it
 test.beforeEach(async ({ page }, { tags }) => { if (!tags.includes('@picture')) await insistOn(page, 'flat'); });
@@ -34,6 +34,12 @@ test('a first visit: pick a team, then a driver, then it’s their garage', asyn
   await expect(lanes).toHaveCount(11);
   await expect(lanes.first()).toHaveAttribute('aria-label', /Mercedes, 1st in 2026/);
   await expectNoHorizontalOverflow(page);
+  // Once they've slid in: wherever a team's lane is pressed, it opens that team, unless it's on the next one's car
+  await expect.poll(() => lanes.evaluateAll((all) => all.filter((lane) => {
+    const { left, top, width, height } = lane.getBoundingClientRect();
+    const spots = [0.05, 0.2, 0.4, 0.42, 0.5, 0.7, 0.95].flatMap((x) => [0.1, 0.3, 0.5, 0.9].map((y) => document.elementFromPoint(left + width * x, top + height * y)));
+    return spots.some((found) => found && found.closest('.lane') !== lane && !found.closest('.ride')); // below the window there's nothing to find
+  }).map((lane) => lane.getAttribute('aria-label')))).toEqual([]);
 
   await page.getByRole('link', { name: /^Red Bull/ }).click();
   await expect(page).toHaveURL(/\/start\/redbull$/);
@@ -186,7 +192,7 @@ test('no style sheet fights an animation', async ({ page }) => {
   await page.getByRole('button', { name: 'Charles Leclerc' }).click();
   await expect(page.locator('.watch')).toBeVisible();
   expect(await fights()).toEqual([]);
-  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'race/2026/23': '.race-head .chip' })) {
+  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li' })) {
     await page.goto(address);
     await expect(page.locator(first).first()).toBeVisible();
     expect(await fights(), address).toEqual([]);
@@ -194,12 +200,12 @@ test('no style sheet fights an animation', async ({ page }) => {
 });
 
 test('the dashboard fits, on every size of screen', async ({ page }) => {
-  await choose(page, 'astonmartin', 'ALO');
+  await choose(page, 'astonmartin', 'HUL'); // the longest names there are
   await page.goto('./');
   await expect(page.locator('.next-tile')).toContainText(/Grand Prix|season is over/);
   await expect(page.locator('.podium-tile .times li')).toHaveCount(5);
   await expect(page.locator('.watch .order li').first()).toBeVisible();
-  await inWindows(page, [{ width: 1440, height: 900 }, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }], async (message) => {
+  await inWindows(page, [{ width: 1440, height: 900 }, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 344, height: 882 }, { width: 320, height: 568 }], async (message) => {
     await expect.poll(() => clashes(page), { message }).toEqual([]);
     await expectNoHorizontalOverflow(page);
   });
@@ -210,74 +216,9 @@ test('the dashboard fits, on every size of screen', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
 });
 
-test('race flow: pick a podium, see the model and the result, get a score', async ({ page }) => {
-  await page.goto('race/2025/8');
-  await expect(garage(page, 'Monaco Grand Prix')).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'LEC' }).first()).toBeVisible();
-
-  const next = page.locator('.act-nav').getByRole('button', { name: /Next|Lock it in/ });
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Call the podium' })).toBeVisible();
-  await expect(next).toBeDisabled();
-  await page.getByRole('button', { name: 'Ferrari heart' }).click();
-  await expect(page.locator('.my-podium .slot.filled')).toHaveCount(3);
-
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: "The model's call" })).toBeVisible();
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: 'What happened' })).toBeVisible();
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: 'The score' })).toBeVisible();
-
-  // Leclerc, Hamilton and Norris (pole) vs the real podium Norris, Leclerc, Piastri.
-  await expect(page.locator('.final h3').first()).toContainText('Copying the starting grid beat you both.');
-  await expect(page.locator('.score b')).toHaveText(['2', '4', '9']);
-  await expect(page.locator('svg path.ln').first()).toBeAttached();
-  await expectNoHorizontalOverflow(page);
-
-  // The pick is remembered on reload.
-  await page.reload();
-  await expect(page.getByRole('heading', { level: 2, name: 'The starting grid' })).toBeVisible();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.my-podium .slot.filled')).toHaveCount(3);
-});
-
-test('a race with a published prediction locks the result until race day', async ({ page }) => {
-  // Turn a finished race into an upcoming one, as the race-weekend workflow publishes it.
-  await page.route('**/data/2026/races/R23.json', async (route) => {
-    const race = await (await route.fetch()).json();
-    const entrants = race.result.map(({ code, number, name, team, color }) => ({ code, number, name, team, color }));
-    await route.fulfill({ json: { ...race, status: 'predicted', metrics: null, result: [], laps: undefined, entrants, forecast: { rain: 0.1, temp: 24 } } });
-  });
-  await page.goto('race/2026/23');
-  await expect(page.getByText("Model's call is in")).toBeVisible();
-  await expect(page.getByText('Forecast 24°C · rain 10%')).toBeVisible();
-  const next = page.locator('.act-nav').getByRole('button', { name: /Next|Lock it in/ });
-  await next.click();
-  await page.getByRole('button', { name: 'Ferrari heart' }).click();
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: "The model's call" })).toBeVisible();
-  await expect(page.locator('.locked')).toContainText('Come back after the race');
-  await expect(page.locator('.steps-bar').getByRole('button', { name: /What happened/ })).toBeDisabled();
-  await expect(page.locator('.act-nav').getByRole('button', { name: /Next/ })).toHaveCount(0);
-});
-
-test('links to a race work without choosing a team, and unknown paths lead home', async ({ page }) => {
-  await page.goto('race/2025/3');
-  await expect(garage(page, 'Japanese Grand Prix')).toBeVisible();
-  await page.getByRole('link', { name: 'Next race' }).click();
-  await expect(page).toHaveURL(/race\/2025\/4$/);
-  await page.getByRole('combobox', { name: 'Race in 2025' }).selectOption('8');
-  await expect(garage(page, 'Monaco Grand Prix')).toBeVisible();
+test('unknown addresses lead home', async ({ page }) => {
   await page.goto('no/such/page');
   await expect(garage(page, 'Pick your team')).toBeVisible();
   await page.goto('start/toyota');
   await expect(garage(page, 'Pick your team')).toBeVisible();
-});
-
-test('your driver is highlighted on the race page', async ({ page }) => {
-  await choose(page, 'mclaren', 'NOR');
-  await page.goto('race/2026/23');
-  await expect(page.locator('.gslot.fav')).toHaveCount(1);
-  await expect(page.locator('.gslot.fav')).toContainText('NOR');
 });

@@ -17,7 +17,8 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
 - **The dashboard**, laid out like a pit wall:
   - *the big screen*: any of the 47 races on a 3D track, from above or right behind your driver, with the running
     order, gaps, flags and safety cars. Browsers without 3D, and slow devices, get a flat map
-  - *call the podium*: a different race each day that you haven't called yet, or the next one once it has qualified
+  - *call the podium*: a different race each day that you haven't called yet, or the next one once it has qualified,
+    and how you're doing against the model
   - *title calculator*: the championship without sprints, or counting only the second half of the season
   - *daily challenge*: name the circuit from its outline, a new one each day
   - the next session in your own time with a forecast in race week, the news, your driver's season against their
@@ -31,9 +32,15 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
     what happened, as a list to jump around by, for that driver or the whole race
   - a timeline with the safety cars and those moments on it, speeds from 1x to 30x, and keys for everything (`?` lists
     them). A link to any second of a race opens it there, for anyone, without choosing a team first
-- **A race page for every round**, in five steps: starting grid → your podium pick → the model's call → what
-  happened → the score (you vs the model vs simply copying the grid), with a lap-by-lap position chart. Races whose
-  prediction is published but which haven't run yet stop after the model's call until the result is in.
+- **A podium to call for every race**, you against the model, in four steps:
+  - *your call*: everyone's qualifying on a board (times, gap to pole, sectors, top speed and their last three
+    results), with your team picked out. Press or drag three drivers onto the podium, or let your heart decide
+  - *the model*: its podium beside yours, its whole order, and the drivers it disagrees with qualifying about most
+  - *the race*: lights out, then every lap in about ten seconds, with the points changing as the order does
+  - *the score*: you, the model and simply copying qualifying, with every lap on a chart to look back along. From
+    there you can watch the race. One that hasn't been run yet waits at the model's call, with its start time and forecast
+- **You against the model**: your score over every race you've called, each race of a season with how close the model
+  came and how close copying qualifying did, and a straight answer to "how good is the model?"
 - **The model** (`utils/predictor.py`): per race, a gradient-boosted regressor (scikit-learn GBM or XGBoost)
   over 16 inputs — qualifying time and position, season average, recent form, momentum, sprint result,
   consistency, reliability, championship points, a track-specialist rating, start-position advantage and
@@ -126,7 +133,7 @@ other 15 a time penalty changed it afterwards. The tests (`tests/test_replay.py`
 invented race in each of these ways and check that the replay still tells the truth.
 
 Each file says how much of it was filled in (`filled`) and where (`gaps`), so the site can say so too. The corrected
-lap times also redraw the race page's lap chart. Races are exported oldest season first, because a race whose own
+lap times also draw the lap chart on the page where you call a race. Races are exported oldest season first, because a race whose own
 feed can't show a circuit's grid or pit lane takes them from the other season.
 
 Since every car is on the same line, the feed can't tell which one is on the inside. Any side-by-side gap in the
@@ -152,7 +159,6 @@ python3 -m venv f1env
 npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
-f1env/bin/python scripts/fetch_photos.py       # the race pages' photo -> frontend/public/img (+ credits.json)
 f1env/bin/python -I scripts/fetch_driver_photos.py  # a face and a cut-out for every driver -> frontend/public/img/drivers
 f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> frontend/public/img/teams (macOS 14+)
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
@@ -212,11 +218,12 @@ utils/              predictor, backtest, circuits (per-circuit tuning, configs f
                     positions (repairs the car position feed), replay (packs it, and tells the race's story),
                     season extras (qualifying, sprints, standings)
 scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
-                    fetch_photos.py, fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
+                    fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
 backend/            the earlier site's FastAPI server. The exporter still uses its calendar and prediction code
 frontend/src/       garage/ (choosing a team, a driver or a race, and the backdrop), dashboard/ (a file per panel),
-                    watch/ (a race's own page), replay/ (reads and draws races), play/ (title calculator, daily
-                    challenge), pages/ (race page, credits), teams.js (names, colours, drivers), styles/
+                    watch/ (a race's own page), replay/ (reads and draws races), predict/ (calling a race, and you
+                    against the model), play/ (title calculator, daily challenge), pages/ (credits), teams.js (names,
+                    colours, drivers), styles/
 frontend/worker/    the news, for the one address that isn't a file
 frontend/public/    data/seasons.json, data/calendar.json, data/circuits.json, data/{2025,2026}/*.json, data/replay/
                     (all exported), img/ (photos + credits.json), fonts/
@@ -233,7 +240,7 @@ desktop/            legacy Arcade replay GUI
 - Lap data, car positions, qualifying sectors, calendar and team colours: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0
 - Circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT)
 - Photos: Wikimedia Commons, CC BY / CC BY-SA. The site's credits page (`/credits`) names every author and licence,
-  from the `credits.json` files in `frontend/public/img`
+  from the `credits.json` files in `frontend/public/img/drivers` and `teams`
 - Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
   CC0, cropped around the face with Apple's Vision framework
 - Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds
@@ -242,7 +249,6 @@ desktop/            legacy Arcade replay GUI
 - Weather forecasts: [Open-Meteo](https://open-meteo.com)
 - The earlier replay viewer, in `desktop/` and `backend/`: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay)
   by Tom Shaw
-- Race page layout inspired by Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble
 
 ## Licence
 

@@ -22,6 +22,9 @@ tracks what has been built and what could come next.
 - **A page for each race replay.** A wall of races with your team's results, then any of the 47 in 3D: pit stops and
   tyres, a timeline to jump around by, keyboard controls and links to a moment. It replaces the telemetry replay page,
   which needed the Python server and F1's timing archive (F1 TV login).
+- **Call a podium against the model.** For every race: qualifying on a board, three drivers to put on the podium, then
+  the model's call, the race lap by lap and the score. "You against the model" adds them up and says how good the model
+  is, race by race. It replaces the last page with the old design.
 - **Live predictions.** `.github/workflows/race-weekend.yml` publishes the model's call after qualifying (with
   the live forecast) and scores that published call after the race, then redeploys.
 - **Tests and CI.** pytest, Vitest and Playwright smoke tests (desktop, phone, reduced motion) on every pull
@@ -31,11 +34,9 @@ tracks what has been built and what could come next.
 
 Each step is a pull request into `next`. The live site doesn't change until `next` is merged into `main`.
 
-1. **Predict**: the race page in the new design, starting from the qualifying stats, plus "How good is the model?" with
-   every race scored.
-2. **Play**: the title calculator and the daily challenge as full pages, with links to share a result.
-3. **Launch** on Cloudflare, with the old address redirecting.
-4. **A driving game** on the same 3D tracks.
+1. **Play**: the title calculator and the daily challenge as full pages, with links to share a result.
+2. **Launch** on Cloudflare, with the old address redirecting.
+3. **A driving game** on the same 3D tracks.
 
 ## Next ideas, ranked by value
 

@@ -18,10 +18,10 @@ npm run test:e2e   # Playwright: the built site in a real browser
 | `/start`, `/start/:team` | choose a team, then a driver | `src/garage/` |
 | `/replay`, `/replay/:season` | choose a race to watch | `src/garage/PickRace.jsx` |
 | `/replay/:season/:round` | watch it. `?t=1500&driver=LEC` opens it at a second, behind a car | `src/watch/`, `src/replay/` |
-| `/race/:season/:round` | call the podium, then see the model's call and the result | `src/pages/RaceFlow.jsx` |
+| `/predict`, `/predict/:season` | you against the model: your score, every race, and how good the model is | `src/predict/ModelPage.jsx` |
+| `/predict/:season/:round` | call the podium from qualifying, then see the model's call, the race and the score. Old `/race/…` links lead here | `src/predict/` |
 | `/credits` | photos, data and licences | `src/pages/Credits.jsx` |
 | `/api/news` | the news, from a small Cloudflare worker. The dev server runs the same code | `worker/` |
 
 Built with React Router, [GSAP](https://gsap.com) for movement and [three.js](https://threejs.org) for the 3D track,
-which is only downloaded by pages that show one. The race page still has the earlier design and is the last to use
-`motion`, `styles/rosso.css` and `components/rosso/`.
+which is only downloaded by pages that show one.

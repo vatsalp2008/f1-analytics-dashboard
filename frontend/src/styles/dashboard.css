@@ -1,9 +1,6 @@
 /* The dashboard, laid out like a pit wall. The garage behind it is in garage.css, and --floor (the line the car stands on) comes from Stage. */
 .dash { position: relative; z-index: 2; }
 
-.dash .bar { display: flex; align-items: center; gap: 18px; height: 74px; padding: 0 var(--gut); }
-.dash .bar .brand { padding: 8px 0; font-size: 17px; letter-spacing: -.01em; }
-.dash .bar .sp { flex: 1; }
 .dash .bar .next { font-weight: 500; color: rgba(255, 255, 255, .92); }
 .dash .bar .next b { font-weight: 700; }
 .me {
@@ -51,7 +48,7 @@
 .watch { container: watch / inline-size; overflow: hidden; }
 .watch .race-view::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 250px; background: linear-gradient(90deg, rgba(8, 9, 12, .72) 45%, transparent); pointer-events: none; } /* behind the running order */
 .watch > *:not(.race-view) { z-index: 3; }
-.watch .race-picker { position: absolute; left: 11px; top: 9px; max-width: calc(100% - 440px); display: flex; align-items: center; border-radius: 8px; transition: background .2s; }
+.watch .race-picker { position: absolute; left: 11px; top: 9px; max-width: calc(100% - 486px); /* clear of the cameras, whoever they follow */ display: flex; align-items: center; border-radius: 8px; transition: background .2s; }
 .watch .race-picker:hover { background: rgba(255, 255, 255, .12); }
 .watch .race-picker select { appearance: none; min-width: 0; padding: 4px 28px 4px 7px; border: 0; background: none; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
 .watch .race-picker option, .watch .race-picker optgroup { background: #14161b; color: #fff; }
@@ -76,7 +73,7 @@
 .watch .order li.mine span { color: inherit; }
 
 @container watch (max-width: 719.98px) {
-  .watch .race-picker { max-width: calc(100% - 372px); }
+  .watch .race-picker { max-width: calc(100% - 412px); }
   .watch .ways .key { width: 36px; height: 36px; padding: 0; justify-content: center; }
   .watch .ways span { display: none; }
   .watch .cameras { right: 112px; }
@@ -91,13 +88,21 @@
   .watch .deck { left: 16px; right: 16px; }
   .watch .speeds [data-speed="30"] { display: none; }
 }
+@container watch (max-width: 319.98px) {
+  .watch .cameras .whom { display: none; }
+}
 
 /* ── call the podium ── */
-.podium-tile { container: podium / inline-size; display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); column-gap: 14px; }
+.podium-tile { container: podium / inline-size; display: grid; grid-template: auto auto minmax(0, 1fr) auto / auto minmax(0, 1fr); column-gap: 14px; }
 .podium-tile h2, .podium-tile p { grid-column: 1 / -1; }
+.podium-tile h2 a::after { content: ""; position: absolute; inset: 0; z-index: 1; } /* the whole tile leads there */
+.podium-tile h2 a:focus-visible { outline: none; }
+.podium-tile h2 a:focus-visible::after { outline: 3px solid var(--prim); outline-offset: -3px; border-radius: 18px; }
 .podium-tile p { font-size: 13.5px; line-height: 1.35; margin-bottom: 6px; }
+.podium-tile p:last-child { margin: 7px 0 0; }
+.podium-tile p .link { position: relative; z-index: 2; }
 .times { width: 128px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.times li { display: grid; grid-template-columns: 11px 5px 1fr auto; gap: 7px; align-items: center; height: 23px; }
+.times li { display: grid; grid-template-columns: 11px 5px 1fr auto; gap: 7px; align-items: center; height: 21px; }
 @container podium (max-width: 212px) {
   .times { width: 64px; } /* so that there's room for a podium */
   .times .gap { display: none; }
@@ -110,7 +115,7 @@
 }
 .podium .shape img { width: 100%; filter: brightness(0); transition: filter .5s; -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 .podium .step b { position: relative; display: grid; place-items: center; height: var(--h); border-radius: 9px 9px 0 0; background: linear-gradient(180deg, var(--prim), color-mix(in srgb, var(--prim) 45%, #000)); color: var(--ink); font-size: 19px; }
-.podium-tile:hover .shape, .podium-tile:hover .shape img, .podium-tile:focus-visible .shape, .podium-tile:focus-visible .shape img { filter: none; }
+.podium-tile:is(:hover, :has(h2 a:focus-visible)) .shape, .podium-tile:is(:hover, :has(h2 a:focus-visible)) .shape img, .podium[data-own] .shape, .podium[data-own] .shape img { filter: none; }
 
 /* ── play ── */
 .calc-tile, .daily-tile { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -184,8 +189,11 @@
   .dash .bar .next { display: none; }
   .wall { grid-template-columns: minmax(0, 1fr); }
   .wall .watch { height: 500px; }
-  .low { grid-template-columns: minmax(0, 1fr); }
+  .low { grid-template: 272px / minmax(0, 1fr); } /* the podium first, with room to stand up */
   .chip { padding: 6px 12px; font-size: 14px; }
   .mid, .side { max-height: none; }
   .grow { max-height: 440px; }
+}
+@media (max-width: 359.98px) {
+  .dash .bar .brand span { display: none; } /* the longest names need the room */
 }

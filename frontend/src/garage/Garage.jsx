@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { matchPath, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Dashboard from '../dashboard/Dashboard';
 import { GRID_SEASON, teamById, themeVars } from '../teams';
@@ -12,13 +12,17 @@ import Stage from './Stage';
 import { useSeason } from './useSeason';
 import '../styles/garage.css';
 
-/** Which screen an address shows, and whose garage it is. Choosing a race works without having chosen a team. */
+const ModelPage = lazy(() => import('../predict/ModelPage'));
+
+/** Which screen an address shows, and whose garage it is. Choosing a race, to watch or to call, works without having chosen a team. */
 function screenFor(pathname, choice) {
   const picking = matchPath('/start/:team', pathname);
   if (picking) return { view: 'pick', team: teamById(picking.params.team) };
   const mine = teamById(choice?.team);
   const races = matchPath('/replay/:season?', pathname);
   if (races) return { view: 'races', team: mine, year: Number(races.params.season) || null };
+  const model = matchPath('/predict/:season?', pathname);
+  if (model) return { view: 'model', team: mine, year: Number(model.params.season) || null };
   if (pathname === '/') return { view: 'dash', team: mine };
   return { view: 'start', team: null };
 }
@@ -54,6 +58,7 @@ export default function Garage() {
     if (view === 'start') document.title = 'Pick your team · F1 Analytics';
     if (view === 'pick' && team) document.title = `${team.name}: pick your driver · F1 Analytics`;
     if (view === 'races') document.title = `Watch a ${season} race · F1 Analytics`;
+    if (view === 'model') document.title = `You against the model in ${season} · F1 Analytics`;
   }, [view, team, season]);
 
   const pickTeam = (node) => {
@@ -113,6 +118,7 @@ export default function Garage() {
     if (code) setSeen(code);
   };
   const mine = teamById(choice?.team);
+  const wall = view === 'model' ? 'races' : view; // both have a season's number on the wall, and a small car
   return (
     <div className="garage" ref={root} style={themeVars(team)}>
       {facts && (view === 'start' || lane) && (
@@ -122,12 +128,13 @@ export default function Garage() {
         />
       )}
       {view !== 'start' && (
-        <Stage ref={stage} key={team?.id ?? 'nobody'} team={team} name={view === 'races' ? String(season) : undefined} view={view} cars={cars} car={car} number={facts?.drivers[car]?.number} season={GRID_SEASON} waking={arriving}>
+        <Stage ref={stage} key={team?.id ?? 'nobody'} team={team} name={wall === 'races' ? String(season) : undefined} view={wall} cars={cars} car={car} number={facts?.drivers[car]?.number} season={GRID_SEASON} waking={arriving}>
           {view === 'pick' && facts && <DriverPair team={team} facts={facts} onPoint={point} onChoose={pickDriver} />}
         </Stage>
       )}
       {view === 'pick' && facts && <PickDriver team={team} facts={facts} pointed={pointed} onChoose={pickDriver} />}
       {view === 'races' && <PickRace team={team} driver={choice?.driver} facts={facts} year={season} reduced={reduced} />}
+      {view === 'model' && <Suspense fallback={null}><ModelPage team={team} driver={choice?.driver} facts={facts} year={season} reduced={reduced} /></Suspense>}
       {view === 'dash' && <Dashboard key={`${team.id}-${choice.driver}`} team={team} driver={choice.driver} facts={facts} reduced={reduced} arriving={arriving} />}
       <div className="door" ref={door} aria-hidden="true"><b className="wide">{doorName && `${doorName}’s garage`}</b></div>
     </div>

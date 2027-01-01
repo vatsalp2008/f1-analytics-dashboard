@@ -35,7 +35,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from scipy import ndimage
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +46,10 @@ CUTOUT = Path(__file__).resolve().parent / "cutout.swift"
 BUST = (720, 900)       # width and height of a bust
 BUST_FACE = 0.305       # face height as a share of the bust
 BUST_FACE_AT = 0.465    # how far down its middle sits
+# What a cut-out is better without, outlined on the finished bust.
+TRIM = {
+    "GAS": [(555, -5), (725, -5), (725, 520), (700, 500), (676, 436), (660, 422), (660, 300), (622, 195)],  # his arm in the air, which makes an odd silhouette
+}
 UA = {"User-Agent": "f1-analytics-dashboard/1.0 (driver photo credits)"}
 FREE_LICENCE = re.compile(r"^(CC BY(-SA)? \d\.\d|CC0|Public domain)$")
 
@@ -220,6 +224,15 @@ def fetch(size: int) -> None:
 
 # ─── busts for the driver screen ──────────────────────────────────────────────
 
+def trim(img: Image.Image, code: str) -> Image.Image:
+    """Take away what TRIM lists for this driver, with a soft edge."""
+    if code in TRIM:
+        keep = Image.new("L", img.size, 255)
+        ImageDraw.Draw(keep).polygon(TRIM[code], fill=0)
+        img.putalpha(ImageChops.multiply(img.getchannel("A"), keep.filter(ImageFilter.GaussianBlur(2))))
+    return img
+
+
 def bust(job: tuple[str, Path, tuple[float, float, float, float]]) -> str:
     """Crop a cut-out so the face has a fixed size and place, with the body running off the bottom."""
     code, path, (fx, fy, fw, fh) = job
@@ -237,7 +250,7 @@ def bust(job: tuple[str, Path, tuple[float, float, float, float]]) -> str:
     top = min((fy + fh / 2) * h - BUST_FACE_AT * crop_h, h - crop_h)  # the bottom edge must stay inside the photo
     canvas = Image.new("RGBA", (round(crop_w), round(crop_h)))
     canvas.paste(img, (-round(left), -round(top)))
-    out = np.array(canvas.resize(BUST, Image.LANCZOS)).astype(float)
+    out = np.array(trim(canvas.resize(BUST, Image.LANCZOS), code)).astype(float)
     if out[0, :, 3].max() > 60:  # the photo ends at the hair: fade the cut
         out[:26, :, 3] *= np.linspace(0, 1, 26)[:, None]
     if out[:, 0, 3].max() > 60:  # or at a shoulder

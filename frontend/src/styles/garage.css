@@ -79,7 +79,7 @@
 .lane .pts { font-size: clamp(14px, 1.1vw, 17px); color: rgba(255, 255, 255, .82); white-space: nowrap; }
 .lane .ride { position: absolute; right: calc(var(--ahead) - 24vw); bottom: 4px; width: min(24vw, 41vh); z-index: 2; transition: width .5s var(--ease), right .6s var(--ease); }
 .lane .ride img { width: 100%; aspect-ratio: 760 / 189; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .55)); }
-.lane .crew { position: absolute; left: 36.5%; bottom: 0; z-index: 1; display: flex; gap: 6px; height: 100%; overflow: hidden; opacity: 0; transform: translateY(40%); transition: opacity .3s, transform .5s var(--ease); }
+.lane .crew { position: absolute; left: 36.5%; bottom: 0; z-index: 1; display: flex; gap: 6px; height: 100%; overflow: hidden; opacity: 0; pointer-events: none; /* unseen, they hang over the next lane */ transform: translateY(40%); transition: opacity .3s, transform .5s var(--ease); }
 .lane .crew img { height: 118%; margin-top: 6px; }
 .lane .crew img + img { margin-left: -4%; }
 @media (hover: hover) and (min-width: 901px) {

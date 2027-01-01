@@ -40,6 +40,9 @@ export const teamById = (id) => TEAMS.find((t) => t.id === id) ?? null;
 /** The team behind a name in the results, including the one it raced under before. */
 export const teamByData = (name) => TEAMS.find((t) => t.data === name || t.was?.includes(name)) ?? null;
 
+/** What the site calls a team in the results: "Racing Bulls" for "RB F1 Team", but still "Sauber" for Sauber. */
+export const teamLabel = (name) => TEAMS.find((t) => t.data === name)?.name ?? name;
+
 export const teamOfDriver = (code) => TEAMS.find((t) => t.drivers.includes(code)) ?? null;
 
 /** A theme as CSS variables, for a style prop. */
