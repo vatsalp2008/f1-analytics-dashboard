@@ -1,4 +1,4 @@
-import { choose, covered, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, onPhone, reducedMotion, test } from './site';
+import { choose, covered, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, onPhone, reducedMotion, REPLAYS, test } from './site';
 
 const cards = (page) => page.getByRole('list', { name: /^\d{4} races/ }).getByRole('listitem');
 const clock = async (page) => { // the race clock, in seconds
@@ -49,6 +49,14 @@ test('choose a race: both seasons, what your team did, and ways to narrow them d
   await expect(garage(page, 'Monaco Grand Prix 2025')).toBeVisible();
   await page.getByRole('link', { name: 'All races' }).click();
   await expect(garage(page, 'Which race?')).toBeVisible();
+});
+
+test('choose a race: a season with nothing to watch yet makes way for the one before', async ({ page }) => {
+  await page.route('**/data/replay/index.json', (route) => route.fulfill({ json: { races: REPLAYS.races.filter(({ season }) => season < 2026) } }));
+  await page.goto('replay');
+  await expect(page).toHaveTitle(/^Watch a 2025 race/);
+  await expect(cards(page)).toHaveCount(24);
+  await expect(page.locator('.stage .word')).toHaveText('2025');
 });
 
 test('a race can be watched without choosing a team', async ({ page }) => {

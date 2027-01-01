@@ -3,6 +3,7 @@ import { matchPath, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Dashboard from '../dashboard/Dashboard';
 import { GRID_SEASON, teamById, themeVars } from '../teams';
 import { setChoice, useChoice } from '../utils/choice';
+import { loadReplayIndex, useLoaded } from '../utils/data-source';
 import { lastName } from '../utils/format';
 import { gsap, useGSAP, useReducedMotion } from '../utils/motion';
 import PickDriver, { DriverPair } from './PickDriver';
@@ -40,7 +41,8 @@ export default function Garage() {
   const reduced = useReducedMotion();
   const facts = useSeason();
   const { view, team, year = null } = screenFor(pathname, choice);
-  const season = year ?? facts?.year ?? GRID_SEASON; // whose races are on the wall
+  const replays = useLoaded(loadReplayIndex, view === 'races' && !year ? 'races' : null);
+  const season = year ?? replays?.at(-1)?.season ?? facts?.year ?? GRID_SEASON; // whose races are on the wall: the latest to watch, or to call
 
   const [lane, setLane] = useState(null); // the lane that is growing into the stage, while it grows
   const [pointed, setPointed] = useState(null); // the driver being pointed at
