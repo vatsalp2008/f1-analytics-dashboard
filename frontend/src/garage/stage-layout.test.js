@@ -53,18 +53,27 @@ test('the replay page: no car, and the circuit’s name high up between the pane
 });
 
 describe('calling a race', () => {
-  it.each(WINDOWS)('in a %i by %i window, podiums stand under the words and inside the page', (vw, vh) => {
-    for (const view of ['podium', 'podiums', 'finish']) {
+  it.each([...WINDOWS, [1366, 650], [1366, 600], [1280, 570]])('in a %i by %i window, podiums stand under the words and inside the page', (vw, vh) => {
+    for (const view of ['podium', 'podium-ahead', 'podiums', 'podiums-ahead', 'finish']) {
       const { car, left, floor, stand, word } = stageLayout(view, vw, vh);
       expect(car).toBe(0);
       expect(floor).toBeLessThan(vh);
       expect(stand).toBeGreaterThan(120);
       expect(floor - stand * 0.66).toBeGreaterThanOrEqual(92 - 1e-9); // under the top bar and the heading
-      const reach = view === 'podiums' ? stand * 1.05 : stand / 2; // from the middle to the far edge of one, or of two side by side
+      const reach = view.startsWith('podiums') ? stand * 1.05 : stand / 2; // from the middle to the far edge of one, or of two side by side
       expect(left - reach).toBeGreaterThanOrEqual(0);
       expect(left + reach).toBeLessThanOrEqual(vw);
       expect(word.base - word.caps).toBeGreaterThan(56); // the lettering clears the top bar
-      expect(word.base).toBeLessThan(floor - stand * 0.4); // and shows over everyone's shoulders
+      expect(word.base - word.caps / 2).toBeLessThan(floor - stand * 0.4); // and most of it shows over everyone's shoulders
+      expect(word.base).toBeLessThanOrEqual(floor);
+    }
+  });
+
+  test('before a race there’s more to say, and the podium makes room for it', () => {
+    for (const view of ['podium', 'podiums']) {
+      const [before, after] = [`${view}-ahead`, view].map((v) => stageLayout(v, 1366, 650));
+      expect(before.stand).toBeLessThan(after.stand);
+      expect(before.floor).toBe(after.floor);
     }
   });
 

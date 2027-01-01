@@ -102,7 +102,7 @@ export default function Board({ kind, title, note, rows, order, out, scale, cloc
                 <button
                   type="button" className="line" data-driver={code} aria-pressed={on} aria-disabled={(full && !on) || undefined} aria-label={spoken(row, clocked)}
                   onClick={() => onPress(code)} onPointerEnter={(e) => { if (e.pointerType !== 'touch') onPoint(code); }} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) onPoint(code); }} onBlur={() => onPoint(null)}
-                  onKeyDown={(e) => { if (['1', '2', '3'].includes(e.key)) onStep(code, Number(e.key) - 1); }}
+                  onKeyDown={(e) => { if (['1', '2', '3'].includes(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) onStep(code, Number(e.key) - 1); }}
                 >{line}</button>
               ) : <div className="line">{line}</div>}
             </li>

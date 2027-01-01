@@ -15,6 +15,7 @@ import '../styles/screen.css';
 import '../styles/predict.css';
 
 const WALLS = ['podium', 'podiums', 'finish', 'score']; // what the stage makes room for, step by step
+const AHEAD = ['podium-ahead', 'podiums-ahead']; // and before a race, when there are two steps and more to say
 const NONE = [];
 
 /** Any race of any season, and always the one on show. Those already called have a tick. */
@@ -55,9 +56,9 @@ export default function CallPage() {
   const race = useLoaded(() => loadRace(season, round).then(withEveryone), id);
   const circuit = circuits?.[race?.circuitId];
   const [at, setAt] = useState({}); // the step last gone to, and in which race
-  const steps = race?.status === 'predicted' ? 2 : WALLS.length;
+  const walls = race?.status === 'predicted' ? AHEAD : WALLS;
   // Never past the call itself, should another tab start it again, nor past what there is to see
-  const step = Math.min(at.id === id ? Math.min(at.step, calls[id]?.step ?? 0) : resumeAt(calls[id]), steps - 1);
+  const step = Math.min(at.id === id ? Math.min(at.step, calls[id]?.step ?? 0) : resumeAt(calls[id]), walls.length - 1);
 
   useEffect(() => { document.title = race ? `Call the ${race.short} ${race.season} · F1 Analytics` : 'Call the podium · F1 Analytics'; }, [race]);
   useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', team?.wall[1] ?? '#08090b'); }, [team]);
@@ -65,7 +66,7 @@ export default function CallPage() {
   const failed = race === null;
   return (
     <div className="predict" style={themeVars(team)}>
-      <Stage team={team} name={circuit?.short ?? ''} view={WALLS[step]} />
+      <Stage team={team} name={circuit?.short ?? ''} view={walls[step]} />
       <header className="bar">
         <Link className="brand wide" to="/" aria-label="F1 Analytics, home">F1<span> Analytics</span></Link>
         <h1 className="visually-hidden" tabIndex={-1} ref={title}>{race ? `Call the podium: ${race.name} ${race.season}` : 'Call the podium'}</h1>

@@ -110,7 +110,12 @@
     .line .brief { display: inline; }
     .line .name { gap: 6px; }
   }
-
+  @container board (max-width: 349.98px) { /* room for the longest names */
+    .line { gap: 5px; }
+    .line.heads { font-size: 11.5px; }
+    [data-kind="model"] .line { grid-template-columns: 19px 5px minmax(0, 1fr) 54px 38px 24px; }
+    [data-kind="race"] .line { grid-template-columns: 19px 5px minmax(0, 1fr) 36px 31px 31px 31px; }
+  }
   @container board (max-width: 319.98px) {
     [data-kind="quali"] .line, [data-kind="quali"][data-timed] .line { grid-template-columns: 19px 5px minmax(0, 1fr) 50px 24px; }
     .line .recent, .line.heads .recent { display: none; }
@@ -124,7 +129,7 @@
   .scene .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .scene .ways .key:disabled { opacity: .45; cursor: default; }
   .scene .ways .pill { padding: 9px 17px; font-size: 15px; }
-  .scene .ways span { max-width: 32em; line-height: 1.4; }
+  .scene .ways span { flex: 1; min-width: 15em; font-size: 14px; line-height: 1.4; text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
   .scene .text-key { font-size: 15px; }
   .ahead { display: flex; flex-wrap: wrap; gap: 4px 20px; text-shadow: 0 1px 14px rgba(0, 0, 0, .5); }
   .scene .lights { position: relative; z-index: 4; left: auto; align-self: center; transform: none; }
@@ -266,6 +271,12 @@
     .drag { display: none; }
   }
 
+  @media (max-height: 639.98px) and (min-aspect-ratio: 5/4) {
+    .call[data-ahead] .boldest { display: none; } /* there's the start and the weather to tell, and the podiums need the rest */
+    .call[data-step="3"] .scene { overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .35) transparent; }
+    .laps { flex: none; height: 250px; }
+  }
+
   /* ── a phone on its side: the same two halves, closer together ── */
   @media (max-height: 559.98px) and (min-aspect-ratio: 5/4) {
     --top: 50px;
@@ -279,13 +290,11 @@
     .board h2 { font-size: 16px; }
     .say { padding-top: 2px; }
     .say h2 { font-size: 20px; }
-    .call:is([data-step="0"], [data-step="1"], [data-step="2"]) .say p, .boldest, .call[data-step="1"] .ways { display: none; }
+    .call:is([data-step="0"], [data-step="1"], [data-step="2"]) .say p, .boldest, .call[data-step="0"] .ahead, .call[data-step="1"] .ways span { display: none; }
     .scene .ways { gap: 8px; }
     .scene { gap: 8px; }
     .whose { top: auto; bottom: 100%; padding: 0; }
     .call[data-step="2"] .scores .sheet ol { display: none; } /* the totals are enough while it runs */
-    .call[data-step="3"] .scene { overflow: auto; }
-    .laps { flex: none; height: 250px; }
     .steps button { padding: 5px 12px 5px 6px; }
     .steps button:not([aria-current]) { padding: 5px; }
     .go { padding: 9px 20px; font-size: 16px; }

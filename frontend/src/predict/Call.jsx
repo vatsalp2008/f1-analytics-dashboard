@@ -45,7 +45,7 @@ function Boldest({ race, names }) {
           <li key={code} className="panel"><img src={driverImage(code)} alt="" /><b><Name code={code} names={names} /></b><span>{ordinal(from)} to {ordinal(to)}</span></li>
         ))}
       </ol>
-      <p>It ranks everyone from qualifying, recent form and the season so far{race.forecast ? ', and from the forecast' : ', without having seen the race'}. <Link className="link" to={`/predict/${race.season}`}>How good is it?</Link></p>
+      <p>It ranks everyone from qualifying{race.forecast ? ', recent form and the forecast' : ' and recent form, without having seen the race'}. <Link className="link" to={`/predict/${race.season}`}>How good is it?</Link></p>
     </div>
   );
 }
@@ -156,7 +156,7 @@ export default function Call({ race, seasons, team, driver, step, onStep, reduce
   }[step];
 
   return (
-    <main className="call" data-step={step} data-carrying={carried ? true : undefined} {...(choosing ? hold : {})}>
+    <main className="call" data-step={step} data-ahead={upcoming || undefined} data-carrying={carried ? true : undefined} {...(choosing ? hold : {})}>
       <section className="scene" aria-label="The podium">
         <div className="say" aria-live={step === RACE && !over ? 'off' : 'polite'}>
           <h2 className="wide">{title}</h2>
@@ -166,7 +166,7 @@ export default function Call({ race, seasons, team, driver, step, onStep, reduce
           <div className="podiums">
             {step <= MODEL && (
               <div className="place mine">
-                <Podium label="Your podium" tone="mine" places={pick} names={names} armed={carried?.over ? Number(carried.over) : armed} maybe={carried?.code ?? maybe} onPress={choosing ? pressStep : undefined} />
+                <Podium label="Your podium" tone="mine" places={pick} names={names} armed={carried?.over ? Number(carried.over) : armed} maybe={carried?.code ?? (pick.includes(maybe) ? null : maybe)} onPress={choosing ? pressStep : undefined} />
                 {step === MODEL && <p className="whose">You</p>}
               </div>
             )}
@@ -184,8 +184,8 @@ export default function Call({ race, seasons, team, driver, step, onStep, reduce
         {step === MODEL && <Boldest race={race} names={names} />}
         {step === MODEL && upcoming && (
           <p className="ways">
-            <span>Your call is saved on this device. Come back after the race to see how you both did.</span>
             <button type="button" className="key" onClick={() => again(pick)}>Change my call</button>
+            <span>Saved on this device. Come back after the race for the score.</span>
           </p>
         )}
         {step >= RACE && <Scores calls={podiums} real={over ? real : standing} names={names} settled={over} />}

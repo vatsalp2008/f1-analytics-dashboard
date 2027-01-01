@@ -19,22 +19,27 @@ function wordAboveNames(vw, vh) {
 }
 
 const TALL = 0.66; // a podium with people on it, of its width
-// The top of the page over a podium, and what's being said there: in a usual window, and in a low one
-const ABOVE = { podium: [208, 122], podiums: [284, 92], finish: [288, 122], score: [288, 122] };
+const LOW = 560; // windows lower than this have less to say
+// The top of the page over a podium, and the words there: [in windows this high, so many pixels]. What shows at which height is in predict.css
+const ABOVE = {
+  podium: [[LOW, 226], [0, 122]], 'podium-ahead': [[LOW, 262], [0, 122]],
+  podiums: [[LOW, 306], [0, 92]], 'podiums-ahead': [[640, 384], [LOW, 240], [0, 150]],
+  finish: [[LOW, 292], [0, 146]], score: [[LOW, 292], [0, 146]],
+};
 const ABOVE_STACKED = 200;
 
 /** Calling a race: the floor, and how wide each podium on it is. The columns are those in predict.css. */
 function podiums(view, vw, vh, stacked) {
-  const two = view === 'podiums';
+  const two = view.startsWith('podiums');
   const gut = gutter(vw);
-  const low = !stacked && vh < 560;
+  const low = !stacked && vh < LOW;
   const room = stacked ? vw - gut * 2 : (vw - gut * 2 - 26) * 0.47; // the column's width
   const center = stacked ? vw / 2 : vw - gut - room / 2;
   const most = stacked ? Math.min(room, 520) : room * 0.96; // and a single podium's, at most
-  const above = stacked ? ABOVE_STACKED : ABOVE[view][low ? 1 : 0];
+  const above = stacked ? ABOVE_STACKED : ABOVE[view].find(([height]) => vh >= height)[1];
   const floor = stacked ? above + most * TALL : vh - (low ? 74 : 142);
   const stand = Math.min(two ? room * 0.475 : most, (floor - above) / TALL);
-  const caps = most * 0.16;
+  const caps = Math.min(most * 0.16, floor - above);
   const shoulders = floor - stand * (two ? 0.6 : 0.56);
   return { car: 0, floor, stand, left: center, word: { width: most * 0.98, caps, base: stacked ? shoulders : Math.max(shoulders, above + caps), center } };
 }
@@ -44,7 +49,7 @@ function podiums(view, vw, vh, stacked) {
  * 'races' (the same, smaller, beside the season's number), 'race' (no car: the circuit's name
  * high on the wall, between the replay page's panels), or 'podium', 'podiums', 'finish' and 'score'
  * (no car either: the name hangs behind one podium, two, or one with the points above it, to the
- * right of the board or above it).
+ * right of the board or above it), the first two also with '-ahead' for a race that's still to come.
  * Returns the car's width and centre, the line it stands on, and the box for the lettering:
  * its width, its tallest capitals, the line it sits on, and its centre (null: against the left edge).
  * With podiums, also how wide each is: `stand`.
