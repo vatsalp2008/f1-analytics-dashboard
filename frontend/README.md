@@ -25,5 +25,8 @@ npm run test:e2e   # Playwright: the built site in a real browser
 | `/credits` | photos, data and licences | `src/pages/Credits.jsx` |
 | `/api/news` | the news, from a small Cloudflare worker. The dev server runs the same code | `worker/` |
 
+The browser tests see the races up to the end of 2026 (`e2e/site.js`), so what they expect stays true as new ones come
+in. One of them opens every page with everything there is.
+
 Built with React Router, [GSAP](https://gsap.com) for movement and [three.js](https://threejs.org) for the 3D track,
 which is only downloaded by pages that show one.

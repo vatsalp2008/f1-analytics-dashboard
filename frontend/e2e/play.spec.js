@@ -1,7 +1,7 @@
 import { puzzleOf, ruledOut } from '../src/play/daily';
 import { nameOf, reveal } from '../src/play/daily-words';
 import { readData } from '../src/testing/data';
-import { choose, covered, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, settled, test } from './site';
+import { choose, covered, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, SEASONS, settled, test } from './site';
 
 const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 const WINDOWS = [[1920, 1080], [1440, 900], [1280, 720], [1181, 800], [1180, 800], [1024, 640], [820, 1180], [768, 1024], [700, 900], [620, 800], [390, 844], [360, 740], [320, 568], [844, 390], [667, 375]].map(([width, height]) => ({ width, height }));
@@ -222,10 +222,9 @@ test('what if: everything can be reached, on every size of screen', async ({ pag
 });
 
 // ── the daily challenge ──
-// A new season changes what comes up, so what's asked is worked out from the same files as the site's.
+// What's asked on a day is worked out from the same files as the site's.
 
-const over = readData('seasons.json').seasons.map(({ season }) => readData(`${season}/season.json`)).filter(({ races }) => races.every((r) => r.status === 'completed'));
-const data = { circuits: readData('circuits.json'), seasons: over };
+const data = { circuits: readData('circuits.json'), seasons: SEASONS.seasons.map(({ season }) => readData(`${season}/season.json`)) };
 const [CIRCUIT, DRIVER, RACE, PODIUM] = [29, 30, 31, 32].map((number) => puzzleOf(number, data));
 const at = (page, day, time = '12:00') => page.clock.setFixedTime(new Date(`${day}T${time}:00`));
 const TODAY = '2027-01-02'; // No. 33, another circuit

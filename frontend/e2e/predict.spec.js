@@ -1,4 +1,4 @@
-import { choose, covered, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, reducedMotion, settled, test } from './site';
+import { choose, covered, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, reducedMotion, SEASONS, settled, test } from './site';
 
 const says = (page, name) => expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
 const driver = (page, name) => page.getByRole('region', { name: 'Qualifying' }).getByRole('button', { name: new RegExp(`, [^.]*${name}\\.`) });
@@ -19,7 +19,7 @@ async function race(page) {
 /** The site as it is on a race Saturday: Abu Dhabi has qualified and the model has made its call, but the race is still to come. */
 async function beforeAbuDhabi(page) {
   const change = (file, edit) => page.route(`**/data/${file}`, async (route) => route.fulfill({ json: edit(await (await route.fetch()).json()) }));
-  await change('seasons.json', (index) => ({ ...index, next: { season: 2026, round: 23 } }));
+  await page.route('**/data/seasons.json', (route) => route.fulfill({ json: { ...SEASONS, next: { season: 2026, round: 23 } } }));
   await change('2026/season.json', (season) => ({
     ...season,
     races: season.races.map((r) => (r.round === 23 ? { ...r, status: 'predicted', metrics: null } : r)),
@@ -223,7 +223,6 @@ test('a race weekend: call it before the start, and come back to see how you did
   await expect(tile).toContainText('Abu Dhabi GP is still to come');
 
   await page.unrouteAll(); // and on Sunday evening
-  await page.route('**/api/news', (route) => route.fulfill({ json: { bbc: null, guardian: null } }));
   await page.reload();
   await expect(tile).toContainText('Abu Dhabi GP: see the score');
   await tile.getByRole('link', { name: 'How did you do?' }).click();

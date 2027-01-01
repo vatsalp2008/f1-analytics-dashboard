@@ -1,3 +1,4 @@
+import { readData } from '../src/testing/data';
 import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, settled, story, test } from './site';
 
 const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
@@ -219,6 +220,18 @@ test('the dashboard fits, on every size of screen', async ({ page }) => {
   await expect(page.getByText('unofficial fan project')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Car photos' }).getByRole('listitem')).toHaveCount(22);
   await expectNoHorizontalOverflow(page);
+});
+
+test('every page opens with all the races there are by now', async ({ page }) => {
+  await page.route('**/data/**', (route) => route.continue()); // those after 2026 too, which the other tests don't see
+  const { default: year } = readData('seasons.json');
+  const { round } = readData(`${year}/season.json`).races.filter((r) => r.status !== 'scheduled').at(-1);
+  await choose(page, 'ferrari', 'LEC');
+  for (const [address, first] of Object.entries({ './': '.driver-tile', start: '.lane', replay: '.circuits > li', predict: '.race-table tbody tr', [`predict/${year}/${round}`]: '.board li', 'play/title': '.standing li', 'play/daily': '.answers li' })) {
+    await page.goto(address);
+    await expect(page.locator(first).first(), address).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  }
 });
 
 test('unknown addresses lead home', async ({ page }) => {
