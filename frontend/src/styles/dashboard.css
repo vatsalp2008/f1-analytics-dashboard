@@ -194,6 +194,14 @@
   .mid, .side { max-height: none; }
   .grow { max-height: 440px; }
 }
+@media (max-width: 620px) { /* with a way home, the name gets shorter */
+  .bar[data-home] { gap: 10px; }
+  .bar[data-home] .brand span { display: none; }
+}
+@media (max-width: 400px) {
+  .bar[data-home] .me { padding: 5px; }
+  .bar[data-home] .me > span:last-child { display: none; }
+}
 @media (max-width: 359.98px) {
   .dash .bar .brand span { display: none; } /* the longest names need the room */
 }

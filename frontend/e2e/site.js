@@ -32,7 +32,7 @@ export const insistOn = (page, picture) => page.addInitScript((chosen) => {
 export const garage = (page, name) => page.getByRole('heading', { level: 1, name });
 
 export async function expectNoHorizontalOverflow(page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); // on a phone, innerWidth grows with what sticks out
   expect(overflow).toBeLessThanOrEqual(1);
 }
 

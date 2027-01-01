@@ -174,8 +174,6 @@
   .lane .ride { width: min(49vw, 250px); right: calc((var(--ahead) - 27vw) * .3 - 9px); }
 }
 @media (max-width: 620px) { /* the wall becomes a list */
-  .races .bar { gap: 10px; }
-  .races .bar .brand span { display: none; }
   .races .ask { gap: 14px 12px; }
   .races h1 { font-size: 24px; }
   .races .seasons a { padding: 7px 13px; font-size: 15px; }
@@ -188,10 +186,6 @@
   .race-card .note { grid-row: 3; }
   .race-card .results { grid-area: 1 / 3 / 4; flex-direction: column; justify-content: center; gap: 4px; margin: 0; }
   .result { display: flex; justify-content: space-between; gap: 8px; }
-}
-@media (max-width: 400px) {
-  .races .me { padding: 5px; }
-  .races .me > span:last-child { display: none; }
 }
 @media (max-width: 900px) and (max-aspect-ratio: 5/4) { /* upright: names above the faces. The lettering goes above those, see stage-layout.js */
   .stage .pair { width: 112vw; height: 46vh; top: calc(var(--floor) - 45vh); }
