@@ -19,7 +19,9 @@ function wordAboveNames(vw, vh) {
 }
 
 /**
- * `view` is 'pick' (a driver on each side, car in front) or 'dash' (car in the top right corner).
+ * `view` is 'pick' (a driver on each side, car in front), 'dash' (car in the top right corner),
+ * 'races' (the same, smaller, beside the season's number) or 'race' (no car: the circuit's name
+ * high on the wall, between the replay page's panels).
  * Returns the car's width and centre, the line it stands on, and the box for the lettering:
  * its width, its tallest capitals, the line it sits on, and its centre (null: against the left edge).
  * `phone` is passed in where a scrollbar makes the page narrower than the window the style sheet goes by.
@@ -30,6 +32,15 @@ export function stageLayout(view, vw, vh, phone = vw <= PHONE) {
   if (view === 'pick') {
     if (stacked) return { car: vw * 1.04, floor: vh * 0.8, left: vw / 2, word: wordAboveNames(vw, vh) };
     return { car: Math.min(vw * 0.8, vh * 1.42), floor: vh * 0.87, left: vw / 2, word: { width: vw * 0.95, caps: vh * 0.3, base: vh * 0.5, center: vw / 2 } };
+  }
+  if (view === 'race') {
+    const floor = vh * 0.27;
+    return { car: 0, floor, left: vw / 2, word: { width: Math.max(120, vw - 2 * (gut + 330)), caps: vh * 0.12, base: floor - vh * 0.02, center: vw / 2 } };
+  }
+  if (view === 'races') {
+    const car = stacked ? vw * 0.56 : Math.min(vw * 0.34, 600);
+    const floor = (stacked ? 70 : 76) + car * CAR_HEIGHT;
+    return { car, floor, left: vw - gut - car / 2, word: { width: vw - gut * 2 - car * 1.04, caps: car * (stacked ? 0.21 : 0.19), base: floor - 10, center: null } };
   }
   const car = stacked ? vw * 0.92 : Math.min(vw * 0.43, 760);
   const floor = stacked ? 84 + car * 0.26 : 80 + car * CAR_HEIGHT * 0.93;

@@ -4,9 +4,9 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Garage from './garage/Garage';
 
 const Credits = lazy(() => import('./pages/Credits'));
-// The race and telemetry pages keep the old look until they're rebuilt.
+// The race page keeps the old look until it's rebuilt.
 const RaceFlow = lazy(() => import('./pages/RaceFlow'));
-const ReplayPage = lazy(() => import('./pages/ReplayPage'));
+const ReplayPage = lazy(() => import('./watch/ReplayPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -25,9 +25,10 @@ export default function App() {
               <Route path="/" element={null} />
               <Route path="/start" element={null} />
               <Route path="/start/:team" element={null} />
+              <Route path="/replay/:season?" element={null} />
             </Route>
             <Route path="/race/:season/:round" element={<RaceFlow />} />
-            <Route path="/replay" element={<ReplayPage />} />
+            <Route path="/replay/:season/:round" element={<ReplayPage />} />
             <Route path="/credits" element={<Credits />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

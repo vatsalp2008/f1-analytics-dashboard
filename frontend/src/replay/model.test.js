@@ -105,6 +105,62 @@ describe('a race with full positions (2026 British GP)', () => {
   });
 });
 
+describe('what the timing says about a car', () => {
+  it('counts stops, not the whole field driving through the pits', () => {
+    const canada = storyOnly('2025/R10'); // did so behind the safety car at the end
+    expect(canada.story.pits).toHaveLength(82);
+    expect(canada.stops.flat()).toHaveLength(33);
+    const flagged = storyOnly('2026/R13'); // and here everyone waited in the pit lane for half an hour
+    expect(flagged.story.pits).toHaveLength(30);
+    expect(flagged.stops.flat()).toHaveLength(9);
+  });
+
+  it('knows each stop’s lap, length and new tyres, and repairs too', () => {
+    const { stops, index } = storyOnly('2026/R01');
+    const list = stops[index.STR].map(({ lap, stopped, tyre }) => [lap, stopped, tyre]);
+    expect(list).toEqual([[11, 16.9, 'H'], [26, 16.4, 'S'], [34, null, 'S'], [39, 5.6, 'S']]);
+    const [, , repairs] = stops[index.STR];
+    expect(repairs.leaves - repairs.enters).toBeGreaterThan(17 * 60);
+  });
+
+  it('times laps as they are finished', () => {
+    const model = storyOnly('2026/R09');
+    const [car, lap, time] = model.story.fastest;
+    const at = (n) => model.laps[car][n];
+    expect(model.lapTimesAt(car, at(1) - 1)).toBeNull();
+    expect(model.lapTimesAt(car, at(1) + 1).last.lap).toBe(1);
+    expect(model.lapTimesAt(car, at(lap) - 1).best.lap).not.toBe(lap);
+    const { last, best } = model.lapTimesAt(car, model.end);
+    expect(last.lap).toBe(52);
+    expect(best.lap).toBe(lap);
+    expect(best.time).toBeCloseTo(time, 1);
+  });
+
+  it('says when the leader began each lap', () => {
+    const model = storyOnly('2026/R09');
+    const starts = Array.from({ length: model.totalLaps }, (_, i) => model.lapStart(i + 1));
+    expect(starts[0]).toBeCloseTo(0, 0);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    starts.slice(1).forEach((t, i) => expect(model.leaderLapAt(t + 0.01)).toBe(i + 2));
+  });
+
+  it('knows who is in the pit lane', () => {
+    const model = storyOnly('2026/R09');
+    const car = model.index.LEC;
+    const [{ enters, leaves }] = model.stops[car];
+    expect([enters - 1, enters + 1, leaves - 1, leaves + 1].map((t) => model.pittingAt(car, t))).toEqual([false, true, true, false]);
+  });
+
+  it('leaves a stopped car in the picture for two minutes, and one that never started out of it', () => {
+    const model = storyOnly('2026/R09');
+    const car = model.index.HUL;
+    const { out } = model.cars[car];
+    expect([out - 1, out + 60, out + 121].map((t) => model.seen(car, t))).toEqual([true, true, false]);
+    const melbourne = storyOnly('2026/R01');
+    expect(melbourne.seen(melbourne.index.PIA, 1)).toBe(false);
+  });
+});
+
 test('every best moment happens in its replay, to that driver', () => {
   const moments = Object.entries(readData('replay/moments.json')).flatMap(([code, list]) => list.map((m) => ({ code, ...m })));
   expect(moments.length).toBeGreaterThan(100);

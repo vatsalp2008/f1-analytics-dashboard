@@ -1,5 +1,5 @@
 import { TEAMS } from '../teams';
-import { fitWord, stageLayout, stageVars, STRETCHES } from './stage-layout';
+import { fitWord, gutter, stageLayout, stageVars, STRETCHES } from './stage-layout';
 
 const WINDOWS = [[1440, 900], [1920, 1080], [2560, 1440], [1280, 720], [1024, 768], [820, 1180], [390, 844], [320, 568], [844, 390]];
 // About how wide Archivo Black capitals are at each stretch, per pixel of type size
@@ -29,6 +29,26 @@ test('a phone on its side has the garage of a big screen, only smaller', () => {
   for (const view of ['pick', 'dash']) {
     expect(stageLayout(view, 844, 390)).toEqual(stageLayout(view, 844, 390, false));
     expect(stageLayout(view, 844, 390).car).toBeLessThan(844 * 0.7);
+  }
+});
+
+test('choosing a race: a smaller car on the right, and the season beside it', () => {
+  for (const [vw, vh] of WINDOWS) {
+    const { car, left, floor, word } = stageLayout('races', vw, vh);
+    expect(left + car / 2).toBeLessThanOrEqual(vw);
+    expect(gutter(vw) + word.width).toBeLessThanOrEqual(left - car / 2 + car * 0.01); // not behind the car
+    expect(word.base - word.caps).toBeGreaterThan(50); // under the top bar
+    expect(floor).toBeLessThan(vh * 0.45);
+  }
+});
+
+test('the replay page: no car, and the circuit’s name high up between the panels', () => {
+  for (const [vw, vh] of WINDOWS) {
+    const { car, floor, word } = stageLayout('race', vw, vh);
+    expect(car).toBe(0);
+    expect(floor).toBeLessThan(vh / 3);
+    expect(word.width).toBeLessThanOrEqual(vw);
+    expect(word.base - word.caps).toBeGreaterThan(0);
   }
 });
 

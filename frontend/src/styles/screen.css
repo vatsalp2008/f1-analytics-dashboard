@@ -1,0 +1,12 @@
+/* A race on a screen: what the dashboard's tile and the replay page share. */
+.race-view { position: absolute; inset: 0; }
+.race-view canvas { touch-action: pan-y; } /* sideways turns the picture, up and down scrolls the page */
+
+.key { padding: 7px 13px; border-radius: 99px; background: rgba(8, 9, 12, .62); border: 1px solid rgba(255, 255, 255, .24); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: nowrap; transition: background .2s, color .2s; }
+.key:hover { background: rgba(255, 255, 255, .18); }
+.key[aria-pressed="true"] { background: var(--prim); color: var(--ink); border-color: var(--prim); }
+.key.icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+.key.icon svg { width: 14px; height: 14px; }
+.scrub { flex: 1; min-width: 0; appearance: none; height: 25px; padding: 10px 0; border-radius: 99px; cursor: pointer; background: linear-gradient(90deg, var(--prim) var(--at, 0%), rgba(255, 255, 255, .28) var(--at, 0%)) content-box; } /* a thin line, easy to hit */
+.scrub::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.scrub::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }

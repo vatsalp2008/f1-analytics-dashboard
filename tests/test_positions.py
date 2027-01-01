@@ -263,6 +263,23 @@ def test_retirement_time_ignores_a_blip_after_the_car_was_parked():
     assert p.last_movement(TIMES, 0 * TIMES, LENGTH) is None
 
 
+@pytest.mark.parametrize("stands, then, last", [
+    pytest.param(300, 14, 40, id="a truck takes it away (Leclerc, Monza 2026)"),
+    pytest.param(300, 55, 380, id="it waited for a red flag to end and raced on"),
+    pytest.param(4, 14, 84, id="it spun and limped back to the pits"),
+])
+def test_a_ride_on_a_recovery_truck_is_not_driving(stands, then, last):
+    times = np.arange(0, 500, 1 / p.FINE_HZ)
+    metres = 60 * np.minimum(times, 40) + then * np.clip(times - 40 - stands, 0, 40)
+    assert p.last_movement(times, metres / LENGTH, LENGTH) == pytest.approx(last, abs=0.5)
+
+
+def test_a_recovery_truck_may_stop_on_its_way():
+    times = np.arange(0, 500, 1 / p.FINE_HZ)
+    metres = 60 * np.minimum(times, 40) + 14 * (np.clip(times - 240, 0, 30) + np.clip(times - 400, 0, 30))
+    assert p.last_movement(times, metres / LENGTH, LENGTH) == pytest.approx(40, abs=0.5)
+
+
 # ─── driving through holes ────────────────────────────────────────────────────
 
 def test_drive_hits_every_known_moment_and_never_reverses():

@@ -43,6 +43,8 @@ EDGE = 0.6             # seconds either side of a hole that smoothing blurs into
 MAX_GAP = 10.0         # longer stretches without a single reading are reported, not hidden
 FROZEN = 15.0          # metres: a car that "stood still" and then turns up this far away was driving; the feed had frozen
 TOP_SPEED = 105.0      # m/s (378 km/h): anything much faster means the feed skipped
+CARRIED = 18.0         # m/s (65 km/h): what a recovery truck stays under, and a car that drives on doesn't
+COLLECTED = 60.0       # seconds a broken-down car stands before one takes it away
 LATE = 1.5             # seconds behind the timing lines, across the field, before the feed is distrusted
 SCRAMBLED = 5.0        # seconds ahead of them, which can't be: the samples are out of order (2026 Hungary, minutes 9 to 20)
 ASTRAY = 8.0           # seconds one car's position and its own lap times may disagree
@@ -553,9 +555,15 @@ def last_movement(times: np.ndarray, laps: np.ndarray, length: float, min_speed:
     """When the car was last driving (faster than `min_speed` for `hold` seconds), or None if it never was.
 
     Jumps don't count: a retired car's position can leap later on, when it is craned away or the feed resets.
+    Nor does a ride on a recovery truck: after standing for a while, and never at any speed (Leclerc, Monza 2026).
     """
     speed = np.abs(np.diff(laps)) * length / (times[1] - times[0])
     runs = [(a, b) for a, b in stretches((speed > min_speed) & (speed < TOP_SPEED + 25)) if times[b] - times[a] >= hold]
+    for k in range(len(runs) - 1, 0, -1):
+        if max(np.percentile(speed[a:b], 90) for a, b in runs[k:]) > CARRIED:
+            break
+        if times[runs[k][0]] - times[runs[k - 1][1]] > COLLECTED:
+            runs = runs[:k]
     return float(times[runs[-1][1]]) if runs else None
 
 

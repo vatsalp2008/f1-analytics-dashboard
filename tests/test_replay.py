@@ -355,6 +355,12 @@ def test_the_index_lists_every_race_and_the_moments_worth_watching(tmp_path, mon
     ex.write_index(tmp_path)
     races = json.loads((tmp_path / "replay" / "index.json").read_text())["races"]
     assert [(r["season"], r["round"], r["laps"], r["passes"]) for r in races] == [(2025, 1, 14, 1), (2026, 1, 14, 1)]
+    line = races[1]  # what the race picker goes by
+    home = {c["finish"]: c["code"] for c in shown.d["cars"]}
+    assert line["podium"] == [home["1"], home["2"], home["3"]]
+    assert line["margin"] == pytest.approx(shown.d["laps"][home["2"]][-1] - shown.d["laps"][home["1"]][-1], abs=0.06)
+    assert line["cautions"] == [kind for _, _, kind in shown.d["cautions"]] and line["circuitId"] == shown.d["circuitId"]
+    assert line["wet"] is False, "nobody needed wet tyres"
     moments = json.loads((tmp_path / "replay" / "moments.json").read_text())
     assert [m["kind"] for m in moments["AAA"]] == ["win", "win"]
     assert moments["GGG"][0] == {**moments["GGG"][0], "kind": "pass", "other": "FFF", "pos": 6, "lap": 1}

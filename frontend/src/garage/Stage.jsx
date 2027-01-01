@@ -39,13 +39,13 @@ function useWordWidths(name) {
  * dashboard, so the car drives from one place to the next.
  *
  * `cars` are the driver codes whose cars may be shown and `car` the one that is.
- * Children stand between the wall and the car.
+ * `name` is what the wall says, if not the team. Children stand between the wall and the car.
  */
-export default function Stage({ ref, team, view, cars, car, number, season, waking = false, children }) {
+export default function Stage({ ref, team, name = team.name, view, cars = [], car, number, season, waking = false, children }) {
   const { vw, vh, phone } = useWindowSize();
-  const [ems, ruler] = useWordWidths(team.name);
+  const [ems, ruler] = useWordWidths(name);
   const layout = stageLayout(view, vw, vh, phone);
-  const word = fitWord(ems ?? STRETCHES.map(() => 1), team.name.length, layout.word.width, layout.word.caps);
+  const word = fitWord(ems ?? STRETCHES.map(() => 1), name.length, layout.word.width, layout.word.caps);
   const vars = { ...themeVars(team), ...stageVars(layout, word, vw) };
 
   // The rest of the page lines up with the floor too.
@@ -58,13 +58,13 @@ export default function Stage({ ref, team, view, cars, car, number, season, waki
       <div className="seams" />
       <div className="pool" />
       <div className="tubes">{[-2, -1, 0, 1, 2].map((n, k) => <i key={n} style={{ '--n': n, '--k': k }} />)}</div>
-      <div className="word" aria-hidden="true" style={{ visibility: ems ? undefined : 'hidden' }}>{team.name}</div>
+      <div className="word" aria-hidden="true" style={{ visibility: ems ? undefined : 'hidden' }}>{name}</div>
       <div className="word-ruler" ref={ruler} aria-hidden="true">
-        {STRETCHES.map((stretch) => <span key={stretch} style={{ fontStretch: `${stretch}%` }}>{team.name}</span>)}
+        {STRETCHES.map((stretch) => <span key={stretch} style={{ fontStretch: `${stretch}%` }}>{name}</span>)}
       </div>
       <div className="floor" />
       {children}
-      <div className="car">
+      {cars.length > 0 && <div className="car">
         <div className="shadow" />
         {cars.map((code) => (
           <div key={code} className="paint" hidden={code !== car}>
@@ -73,7 +73,7 @@ export default function Stage({ ref, team, view, cars, car, number, season, waki
             <div className="gleam" style={{ maskImage: `url(${carImage(code)})`, WebkitMaskImage: `url(${carImage(code)})` }} />
           </div>
         ))}
-      </div>
+      </div>}
       <div className="dark" />
     </div>
   );

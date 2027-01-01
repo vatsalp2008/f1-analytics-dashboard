@@ -107,6 +107,7 @@
 .pick { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .pick h1 { position: absolute; left: 0; right: 0; top: clamp(20px, 4.2vh, 44px); padding: 0 var(--gut); text-align: center; font-size: min(6.4vw, clamp(26px, 3.3vw, 50px)); }
 .pick .tag { position: absolute; top: calc(var(--floor) - 47vh); text-shadow: 0 3px 26px rgba(0, 0, 0, .75); transition: opacity .3s; }
+.pick .tag[style*="opacity"] { transition: none; } /* while the script fades it in */
 .pick .tag.left { left: max(3vw, calc(50vw - 660px)); }
 .pick .tag.right { right: max(3vw, calc(50vw - 660px)); text-align: right; }
 .pick .tag.dim { opacity: .35; }
@@ -127,6 +128,31 @@
 .everyone button img { width: 100%; aspect-ratio: 4 / 5; }
 .everyone button span { display: block; padding: 8px 10px; background: rgba(0, 0, 0, .55); font-weight: 600; font-size: 14px; }
 
+/* ── choose a race: the season as a wall of circuits. Its frame and top bar are the dashboard's ── */
+.races { padding-bottom: 8px; }
+.races .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin-top: calc(var(--floor) - 74px); padding: 20px var(--gut) 18px; }
+.races h1 { font-size: clamp(27px, 2.9vw, 42px); }
+.races .seasons { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(8, 9, 12, .6); border: 1px solid rgba(255, 255, 255, .22); }
+.races .seasons a { padding: 9px 17px; border-radius: 99px; font-size: 16px; transition: background .2s, color .2s; }
+.races .seasons a:hover { background: rgba(255, 255, 255, .16); }
+.races .seasons a[aria-current] { background: var(--prim); color: var(--ink); }
+.races .ways { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.circuits { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; padding: 0 var(--gut); }
+.race-card {
+  position: relative; display: grid; grid-template: auto 1fr auto auto / minmax(0, 1fr) 88px; gap: 1px 8px; height: 182px; padding: 14px 16px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, .16);
+  background: linear-gradient(180deg, rgba(14, 16, 21, .62), rgba(8, 9, 12, .86)); transition: transform .35s var(--ease), border-color .25s;
+}
+.race-card .outline { grid-area: 1 / 2 / 3; width: 88px; height: 88px; transition: transform .6s var(--ease); }
+.race-card .outline.draw path { animation-duration: 1.8s; }
+.race-card small, .race-card .note { font-size: 14px; line-height: 1.4; color: rgba(255, 255, 255, .86); }
+.race-card > b { grid-column: 1 / 3; font-size: 20px; line-height: 1.15; }
+.race-card .results { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.result { padding: 4px 9px; border-radius: 8px; background: rgba(255, 255, 255, .13); font-size: 14px; line-height: 1.35; }
+.result[data-top] { background: var(--prim); color: var(--ink); }
+.race-card[data-won] { border-color: var(--prim); background: linear-gradient(165deg, color-mix(in srgb, var(--wall1) 88%, var(--pool)), rgba(8, 9, 12, .88) 78%); }
+.race-card:hover, .race-card:focus-visible { transform: translateY(-5px); border-color: #fff; }
+.race-card:hover .outline, .race-card:focus-visible .outline { transform: scale(1.14); }
+
 /* ── the roller door between choosing and the dashboard ── */
 .door {
   position: fixed; inset: -2% 0; z-index: 60; transform: translateY(-104%); display: grid; place-items: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .7);
@@ -146,6 +172,26 @@
   .lane { gap: 12px; }
   .lane .pts, .lane .crew { display: none; }
   .lane .ride { width: min(49vw, 250px); right: calc((var(--ahead) - 27vw) * .3 - 9px); }
+}
+@media (max-width: 620px) { /* the wall becomes a list */
+  .races .bar { gap: 10px; }
+  .races .bar .brand span { display: none; }
+  .races .ask { gap: 14px 12px; }
+  .races h1 { font-size: 24px; }
+  .races .seasons a { padding: 7px 13px; font-size: 15px; }
+  .races .ways { margin-left: 0; }
+  .circuits { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .race-card { grid-template: auto auto auto / 62px minmax(0, 1fr) auto; column-gap: 14px; align-content: center; height: auto; min-height: 86px; padding: 9px 12px; }
+  .race-card .outline { grid-area: 1 / 1 / 4; align-self: center; width: 62px; height: 62px; }
+  .race-card small, .race-card .note, .race-card > b { grid-column: 2; }
+  .race-card > b { grid-row: 2; font-size: 17px; }
+  .race-card .note { grid-row: 3; }
+  .race-card .results { grid-area: 1 / 3 / 4; flex-direction: column; justify-content: center; gap: 4px; margin: 0; }
+  .result { display: flex; justify-content: space-between; gap: 8px; }
+}
+@media (max-width: 400px) {
+  .races .me { padding: 5px; }
+  .races .me > span:last-child { display: none; }
 }
 @media (max-width: 900px) and (max-aspect-ratio: 5/4) { /* upright: names above the faces. The lettering goes above those, see stage-layout.js */
   .stage .pair { width: 112vw; height: 46vh; top: calc(var(--floor) - 45vh); }

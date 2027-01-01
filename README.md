@@ -22,6 +22,15 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
   - *daily challenge*: name the circuit from its outline, a new one each day
   - the next session in your own time with a forecast in race week, the news, your driver's season against their
     team-mate, and their best moments, each of which plays on the big screen
+- **A page for watching each race**, filling the window:
+  - *which race?* A season as a wall of circuits with your team's result at each, which you can narrow down to your
+    podiums, close finishes, the most passes, rain or red flags
+  - *the picture*: the whole track, right behind any car, or wherever you drag it, in 3D or as a flat map
+    (whichever you choose is remembered)
+  - *around it*: the running order with gaps, tyres and pit stops; one driver's place, neighbours and lap times; and
+    what happened, as a list to jump around by, for that driver or the whole race
+  - a timeline with the safety cars and those moments on it, speeds from 1x to 30x, and keys for everything (`?` lists
+    them). A link to any second of a race opens it there, for anyone, without choosing a team first
 - **A race page for every round**, in five steps: starting grid → your podium pick → the model's call → what
   happened → the score (you vs the model vs simply copying the grid), with a lap-by-lap position chart. Races whose
   prediction is published but which haven't run yet stop after the model's call until the result is in.
@@ -39,8 +48,6 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
   all 47 Grands Prix of 2025 and 2026, with lap times, tyres, pit stops, safety cars and on-track passes. About
   0.2 MB per race as static files, so watching one needs no server and no F1 TV login. See
   [Race replays](#race-replays).
-- **The telemetry replay** (`/replay`, FastAPI backend): the original race-replay viewer, built on
-  [Tom Shaw's F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay).
 
 ## Results
 
@@ -110,6 +117,7 @@ The feed isn't perfect. The exporter checks it against the official lap and sect
 | The first 25 laps are missing from the timing feed, or two laps are run together | Miami 2025, Netherlands 2026 | reads each lap off the positions, as the car crosses the line |
 | All lap times run behind every other feed | Austria 2026, by 1.8 s | finds true lights out from when the cars leave the grid |
 | A car "drives off" just before the feed loses it | Malaysia 2026, Lawson | gives up readings it couldn't have come back from |
+| A crashed car is still moving twelve minutes later, on a recovery truck | Monza 2026, Leclerc | counts it as out from where it stopped |
 | Tyres listed on the wrong lap, or that nobody drove on | Monaco, Australia 2025 | matches each set to the stop where it went on |
 
 How well that works, over all 47 races: a car typically crosses the line within 0.04 s of its official time, and
@@ -133,9 +141,9 @@ f1env/bin/python scripts/export_replay.py --details-only              # rebuild 
 OpenF1's free tier allows 30 requests a minute; `utils/openf1.py` keeps to that.
 
 In the browser, `frontend/src/replay/decode.js` unpacks a race, `model.js` answers questions about any second of it
-(where a car is, who leads, by how much), `player.js` is the clock, and `engine/` draws it: `TrackView.js`
-in 3D or `FlatView.js` as a map. None of the first three knows about the page or the drawing, so they're tested
-against the values Python packed.
+(where a car is, who leads, by how much), `story.js` picks out what happened and `words.js` says it, `player.js` is the
+clock, and `engine/` draws it: `TrackView.js` in 3D or `FlatView.js` as a map. Only `engine/` draws anything, so the
+rest is tested against the values Python packed, over all 47 races.
 
 ## Run it
 
@@ -151,12 +159,12 @@ f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site d
 f1env/bin/python scripts/export_site_data.py --season 2026
 f1env/bin/python scripts/export_site_data.py --season 2026 --extras   # only qualifying stats, sprints, standings, calendar
 
-npm run dev                               # FastAPI on :8000 + site on http://localhost:5173
+npm run dev --prefix frontend             # the site, on http://localhost:5173
 ```
 
-Everything but the telemetry replay runs from the exported files, so `npm run dev --prefix frontend` alone is enough.
-The dev server answers `/api/news` itself, with the hosted worker's own code. The telemetry replay needs the backend,
-and races that aren't already cached may fail to load without an F1 TV login (see above).
+The site runs from the exported files alone. The dev server answers `/api/news` itself, with the hosted worker's own
+code. `npm run dev` in the main folder also starts the FastAPI server in `backend/` on port 8000, which the site no
+longer uses.
 
 Other entry points: `f1env/bin/python scripts/predict_race.py --season 2026 --round 6` (one race, live
 forecast), `f1env/bin/python scripts/run_backtest.py 2026` (backtest table in the terminal) and
@@ -172,17 +180,17 @@ f1env/bin/python -m pytest -q             # scoring, season metrics, exporters, 
 npm test --prefix frontend                # replays against Python's values, best moments, the title calculator against
                                           # the official table, text contrast in all 11 team themes, news, scoring
 npm run lint --prefix frontend
-npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, then picks a team, plays a race, calls
-                                          # a podium... (desktop, phone, reduced motion); locally uses your Google Chrome
+npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, then picks a team, opens a race at a
+                                          # moment, calls a podium... (desktop, phone, reduced motion); locally uses
+                                          # your Google Chrome
 ```
 
 ### Continuous integration and deployment
 
 Every pull request and every push to `main` runs [`ci.yml`](.github/workflows/ci.yml): pytest on Python 3.14,
-then lint, unit tests and the Playwright smoke tests against the production build. When `main` passes,
-[`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
-(one-time setup: repo **Settings → Pages → Source: GitHub Actions**). The hosted build has no Python
-backend, so its telemetry page explains how to run that replay locally instead.
+lint and unit tests, and the browser tests against the production build, with desktop, phone and reduced motion
+side by side. When all of it passes on `main`, [`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
+(one-time setup: repo **Settings → Pages → Source: GitHub Actions**).
 
 GitHub Pages can't run the news worker, so there the news panel links to BBC Sport. `frontend/wrangler.jsonc` has the
 settings for Cloudflare, which can: it serves the same files, runs `worker/index.js` for `/api`, and keeps each answer
@@ -205,10 +213,10 @@ utils/              predictor, backtest, circuits (per-circuit tuning, configs f
                     season extras (qualifying, sprints, standings)
 scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
                     fetch_photos.py, fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
-backend/            FastAPI: telemetry replay + predictions API
-frontend/src/       garage/ (choosing a team and driver, the backdrop), dashboard/ (a file per panel), play/ (title
-                    calculator, daily challenge), replay/ (reads and draws races), pages/ (race page, telemetry replay,
-                    credits), teams.js (names, colours, drivers), styles/
+backend/            the earlier site's FastAPI server. The exporter still uses its calendar and prediction code
+frontend/src/       garage/ (choosing a team, a driver or a race, and the backdrop), dashboard/ (a file per panel),
+                    watch/ (a race's own page), replay/ (reads and draws races), play/ (title calculator, daily
+                    challenge), pages/ (race page, credits), teams.js (names, colours, drivers), styles/
 frontend/worker/    the news, for the one address that isn't a file
 frontend/public/    data/seasons.json, data/calendar.json, data/circuits.json, data/{2025,2026}/*.json, data/replay/
                     (all exported), img/ (photos + credits.json), fonts/
@@ -232,7 +240,8 @@ desktop/            legacy Arcade replay GUI
 - News: [BBC Sport](https://www.bbc.co.uk/sport/formula1)'s RSS feed, whole and in its own order
 - Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License
 - Weather forecasts: [Open-Meteo](https://open-meteo.com)
-- Replay viewer: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) by Tom Shaw
+- The earlier replay viewer, in `desktop/` and `backend/`: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay)
+  by Tom Shaw
 - Race page layout inspired by Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble
 
 ## Licence

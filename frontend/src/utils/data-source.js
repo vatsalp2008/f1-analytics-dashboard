@@ -2,18 +2,13 @@
  * Data access for the site.
  *
  * Everything the pages show is static JSON under frontend/public/data, written by
- * scripts/export_site_data.py and scripts/export_replay.py, so the site works with
- * no backend and can be hosted anywhere. Two exceptions: the old telemetry replay
- * talks to the FastAPI backend at VITE_API_BASE, and news comes from worker/index.js.
- *
- * VITE_PUBLIC_BUILD=true marks the hosted (GitHub Pages) build, which has no
- * backend, so the old replay page shows how to run it locally instead.
+ * scripts/export_site_data.py and scripts/export_replay.py, so the site needs no
+ * server of its own and can be hosted anywhere. Only news comes from elsewhere,
+ * through worker/index.js.
  */
 import { useEffect, useState } from 'react';
 
 const BASE = import.meta.env.BASE_URL || '/';
-export const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000/api';
-export const IS_PUBLIC_BUILD = import.meta.env.VITE_PUBLIC_BUILD === 'true';
 
 const cache = new Map();
 
