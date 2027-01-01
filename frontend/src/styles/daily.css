@@ -75,10 +75,10 @@
   @media (min-width: 1000px) {
     .answers.cards { gap: 7px; }
     .answers.cards button > span { height: 23px; padding: 0 8px; font-size: 13px; }
-    .answers[data-kind="podium"] { --slot: calc((100vw - 2 * var(--gut)) / (var(--half) + .5)); grid-auto-flow: column; grid-template: auto auto / repeat(var(--half), calc(var(--slot) - 7px)); } /* as they stood, two by two */
-    .answers[data-kind="podium"] li { position: relative; padding-left: 9px; }
-    .answers[data-kind="podium"] li:nth-child(even) { transform: translateX(calc(var(--slot) / 2)); }
-    .answers[data-kind="podium"] li::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 12px; border: 2px solid rgba(255, 255, 255, .62); border-right: 0; } /* the lines painted in front of each car */
+    .answers[data-kind="podium"] { --slot: calc((100vw - 2 * var(--gut)) / (var(--pairs) + .5)); grid-template: auto auto / repeat(var(--pairs), calc(var(--slot) - 7px)); } /* as they stood, two by two, with a gap where nobody did */
+    .answers[data-kind="podium"] li { position: relative; grid-area: 1 / var(--pair); padding-left: 9px; }
+    .answers[data-kind="podium"] li[data-even] { grid-row: 2; transform: translateX(calc(var(--slot) / 2)); }
+    .answers[data-kind="podium"] li:not([data-pit])::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 12px; border: 2px solid rgba(255, 255, 255, .62); border-right: 0; } /* the lines painted in front of each car */
   }
   @media (min-width: 1200px) {
     .answers[data-kind="race"] { grid-template-columns: repeat(var(--half), minmax(0, 1fr)); }

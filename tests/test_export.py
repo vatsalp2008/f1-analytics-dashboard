@@ -1,6 +1,8 @@
 """Offline tests for the site exporter's building blocks (no FastF1, OpenF1 or GitHub calls)."""
+import json
 import math
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -200,3 +202,19 @@ def test_sprints_keep_everyone_and_what_each_place_scored():
     row = lambda code, finish, grid, points=0.0: {"code": code, "finish": finish, "grid": grid, "points": points}  # noqa: E731
     races = [{"round": 4}, {"round": 5, "sprint": [row("NOR", "1", 2, 8.0), row("VER", "3", 1), row("PIA", "2", 3, 7.0), row("ALB", "DNS", None)]}]
     assert ex.sprint_results(races) == {5: {"order": ["NOR", "PIA", "VER"], "points": [8.0, 7.0], "out": [{"code": "ALB", "finish": "DNS", "was": 4}]}}
+
+
+def test_a_new_circuit_says_from_when_it_can_come_up(tmp_path, monkeypatch):
+    """The daily challenge deals from circuits.json, and what it asked on the days before must not change."""
+    monkeypatch.setattr(ex, "circuit_card", lambda circuit_id, outline: {"name": circuit_id})
+    (tmp_path / "calendar.json").write_text('{"events": [{"circuitId": "monza"}]}')
+    ex.write_circuits(tmp_path)
+    assert json.loads((tmp_path / "circuits.json").read_text()) == {"monza": {"name": "monza"}}  # there from the start
+
+    (tmp_path / "calendar.json").write_text('{"events": [{"circuitId": "monza"}, {"circuitId": "spa"}]}')
+    ex.write_circuits(tmp_path)
+    circuits = json.loads((tmp_path / "circuits.json").read_text())
+    assert circuits["monza"] == {"name": "monza"}
+    assert circuits["spa"]["since"] == (date.today() + timedelta(days=2)).isoformat()  # when today's puzzle is over everywhere
+    ex.write_circuits(tmp_path)
+    assert json.loads((tmp_path / "circuits.json").read_text()) == circuits

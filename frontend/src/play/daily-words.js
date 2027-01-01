@@ -2,7 +2,7 @@
 import { teamLabel } from '../teams';
 import { lastName, ordinal } from '../utils/format';
 import { isClassified } from '../utils/race-format';
-import { compare, LOW, lowestStart, PODIUM_CLUES, TRIES } from './daily';
+import { compare, joins, LOW, lowestStart, PODIUM_CLUES, TRIES } from './daily';
 
 export const QUESTIONS = { circuit: 'Where is this?', driver: 'Whose season is this?', race: 'Which race is this?', podium: 'Who made the podium?' };
 
@@ -21,7 +21,7 @@ export const HOW = {
   podium: 'Pick three, in order. A miss tells you who was there.',
 };
 
-const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+const list = (items, and = 'and') => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1)}`);
 const surname = (season, code) => lastName(season.drivers[code].name);
 const the = (country) => (/^(United|Netherlands)/.test(country) ? `the ${country}` : country);
 
@@ -61,10 +61,10 @@ export function missed(puzzle, guess) {
   return `Not ${name}: ${told.way > 0 ? 'lower' : 'higher'} in the championship${told.mates ? ', and from the same team' : ''}.`;
 }
 
-/** The latest time anyone raced at a circuit: {season, round, winner}, or null. */
+/** The latest time anyone raced at a circuit, this season included: {season, round, winner}, or null. */
 export function lastRaceAt(circuit, seasons) {
   for (const season of [...seasons].sort((a, b) => b.season - a.season)) {
-    const race = season.races.findLast((r) => r.circuitId === circuit);
+    const race = season.races.findLast((r) => r.circuitId === circuit && r.status === 'completed');
     const winner = race && Object.keys(season.drivers).find((code) => season.drivers[code].rounds.some((r) => r.round === race.round && r.finish === '1'));
     if (winner) return { season: season.season, round: race.round, winner: surname(season, winner) };
   }
@@ -75,8 +75,8 @@ export function lastRaceAt(circuit, seasons) {
 const CLUES = {
   circuit: ({ circuits, answer, seasons }) => {
     const last = lastRaceAt(answer, seasons);
-    const years = seasons.map(({ season }) => season).sort();
-    return [null, last ? `${last.winner} won the last race here, in ${last.season}.` : `Nobody raced here in ${years.join(' or ')}.`, `It’s in ${the(circuits[answer].country)}.`, `It starts with ${circuits[answer].short[0]}.`];
+    const years = seasons.filter(joins).map(({ season }) => season).sort();
+    return [null, last ? `${last.winner} won the last race here, in ${last.season}.` : `Nobody raced here in ${list(years, 'or')}.`, `It’s in ${the(circuits[answer].country)}.`, `It starts with ${circuits[answer].short[0]}.`];
   },
   driver: ({ season, answer }) => [null, 'That’s their silhouette.', `They ended the year at ${teamLabel(season.drivers[answer].team)}.`, `Their number was ${season.drivers[answer].number}.`],
   race: ({ season, race, top }) => [`${surname(season, top[0])} won it.`, `${surname(season, top[1])} was second and ${surname(season, top[2])} third.`, 'Now you can see who was who.', `It was in ${new Date(`${race.date}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}.`],
@@ -84,7 +84,7 @@ const CLUES = {
     const [first, second] = puzzle.answer.split('.').map((code) => surname(puzzle.season, code));
     const lowest = lowestStart(puzzle);
     const clues = [null, null, null, null];
-    clues[PODIUM_CLUES.start - 1] = lowest > LOW ? `One of them started ${ordinal(lowest)}.` : `Nobody on it started lower than ${ordinal(lowest)}.`;
+    clues[PODIUM_CLUES.start - 1] = lowest <= LOW ? `Nobody on it started lower than ${ordinal(lowest)}.` : `One of them started ${lowest === Infinity ? 'from the pit lane' : ordinal(lowest)}.`;
     clues[PODIUM_CLUES.winner - 1] = `${first} won.`;
     clues[PODIUM_CLUES.second - 1] = `${second} was second.`;
     return clues;
@@ -115,7 +115,7 @@ export function reveal(puzzle) {
     const { name, team, rounds } = season.drivers[answer];
     const best = rounds.filter((r) => isClassified(r.finish)).reduce((a, b) => (Number(b.finish) < Number(a.finish) ? b : a));
     const { short } = season.races.find(({ round }) => round === best.round);
-    return { name: lastName(name), text: `${name}, ${ordinal(puzzle.place)} in ${year} with ${teamLabel(team)}. Best result: ${ordinal(best.finish)}, at the ${short}.`, watch: { season: year, round: best.round, label: 'Watch their best race' } };
+    return { name: lastName(name), text: `${name}, ${ordinal(puzzle.places[answer])} in ${year} with ${teamLabel(team)}. Best result: ${ordinal(best.finish)}, at the ${short}.`, watch: { season: year, round: best.round, label: 'Watch their best race' } };
   }
   const three = top.map((code) => surname(season, code));
   const watch = { season: year, round: race.round, label: 'Watch this race' };

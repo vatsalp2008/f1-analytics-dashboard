@@ -52,8 +52,8 @@ live after qualifying, and the car positions of all 47 races, packed small enoug
 - **A daily challenge**: one puzzle a day, the same for everyone, and five tries. In turn it's a circuit from its
   outline, a driver from their results, a race from its lap chart, or a podium from the starting grid. Each miss lights
   a red light and tells you something: how far away the circuit is and in which direction, whether the race came earlier
-  or later, which step of the podium is right. Your streak stays on your device, the result you can copy gives nothing
-  away, and every earlier puzzle is still there to play
+  or later, which step of the podium is right. Your streak stays on your device and the result you can copy gives nothing
+  away. Every earlier puzzle is still there to play, and stays what it was: a season's races only join in once it's over
 - **The model** (`utils/predictor.py`): per race, a gradient-boosted regressor (scikit-learn GBM or XGBoost)
   over 16 inputs — qualifying time and position, season average, recent form, momentum, sprint result,
   consistency, reliability, championship points, a track-specialist rating, start-position advantage and

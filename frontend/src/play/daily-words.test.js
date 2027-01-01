@@ -51,6 +51,10 @@ test('the last race at a circuit', () => {
   expect(lastRaceAt('imola', data.seasons)).toEqual({ season: 2025, round: 7, winner: 'Verstappen' });
   expect(lastRaceAt('monza', data.seasons)).toMatchObject({ season: 2026, winner: 'Antonelli' });
   expect(lastRaceAt('istanbul', data.seasons)).toBeNull();
+  const next = { ...data.seasons[1], season: 2027, races: data.seasons[1].races.map((r) => ({ ...r, circuitId: r.round === 1 ? 'istanbul' : r.circuitId, status: r.round < 9 ? 'completed' : 'scheduled' })) };
+  const seasons = [next, ...data.seasons]; // 2027 as it is in June
+  expect(['istanbul', 'monaco', 'silverstone', 'imola'].map((circuit) => lastRaceAt(circuit, seasons).season)).toEqual([2027, 2027, 2026, 2025]);
+  expect(clues({ ...puzzle('circuit', 'istanbul'), answer: 'portimao', seasons }, 2)).toEqual(['Nobody raced here in 2025 or 2026.']);
 });
 
 describe('every puzzle', () => {
@@ -79,6 +83,9 @@ test('the clues come one at a time', () => {
   expect(clues(puzzle('circuit', 'vegas'), 1)).toEqual([]);
   expect(clues(puzzle('circuit', 'vegas'), 3)).toEqual([expect.stringMatching(/ won the last race here, in 2026\.$/), 'It’s in the United States.']);
   expect(clues(puzzle('podium', '2026/3'), 4)).toEqual(['Nobody on it started lower than 4th.', 'Antonelli won.', 'Piastri was second.']);
+  const brazil = puzzle('podium', '2026/20');
+  expect(clues(brazil, 2)).toEqual(['One of them started 21st.']); // as it really was, though one car never took the start
+  expect(clues({ ...brazil, places: { ...brazil.places, VER: null } }, 2)).toEqual(['One of them started from the pit lane.']);
 });
 
 test('how it ended, and what to send to a friend', () => {

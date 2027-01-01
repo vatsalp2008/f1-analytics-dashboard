@@ -449,13 +449,18 @@ def write_calendar(root: Path) -> None:
 
 
 def write_circuits(root: Path) -> None:
-    """circuits.json: every circuit raced on in the exported seasons or on the coming calendar. Only new ones are downloaded."""
+    """circuits.json: every circuit raced on in the exported seasons or on the coming calendar. Only new ones are downloaded.
+
+    One that joins a file already there says `since` when the daily challenge may ask about it: from the day after tomorrow,
+    when today's puzzle is over all round the world. So the puzzles up to then stay what they were.
+    """
     known = _read(root / "circuits.json") or {}
+    joining = {"since": (date.today() + timedelta(days=2)).isoformat()} if known else {}
     wanted = {_read(path)["circuitId"] for path in root.glob("*/races/R*.json")}
     wanted |= {e["circuitId"] for e in (_read(root / "calendar.json") or {}).get("events", [])}
     for circuit_id in sorted(filter(None, wanted - set(known))):
         if circuit_id in PLACES and circuit_id in CIRCUITS:
-            known[circuit_id] = circuit_card(circuit_id, CIRCUITS[circuit_id].outline)
+            known[circuit_id] = {**circuit_card(circuit_id, CIRCUITS[circuit_id].outline), **joining}
             print(f"[extras] circuit: {known[circuit_id]['name']}")
     _write(root / "circuits.json", {k: known[k] for k in sorted(known)})
 
