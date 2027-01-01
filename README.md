@@ -27,6 +27,10 @@ podium before the model does.
 - **Live predictions** ([`race-weekend.yml`](.github/workflows/race-weekend.yml)): during the season a scheduled
   workflow publishes the model's call after qualifying, with the live forecast, and scores that exact
   published call once the result is out.
+- **Replay data for every race** (`scripts/export_replay.py`): where all 20 or 22 cars were, twice a second, for
+  all 47 Grands Prix of 2025 and 2026, with lap times, tyres, pit stops, safety cars and on-track passes. About
+  0.2 MB per race as static files, so watching one needs no server and no F1 TV login. See
+  [Race replays](#race-replays).
 - **The telemetry replay** (`/replay`, FastAPI backend): the original race-replay viewer, built on
   [Tom Shaw's F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay).
 
@@ -72,6 +76,50 @@ timing data and can't be reproduced exactly any more.
 FastF1 also caps itself at 500 uncached requests per hour; every refused timing request counts, so
 `utils/sessions.py` loads each schedule and session once per process.
 
+## Race replays
+
+`scripts/export_replay.py` reads each race's car positions from OpenF1 (about 65 MB of JSON, never saved) and packs
+them into about 0.2 MB. That works because the feed snaps every car to one of two lines, one round the track and one
+down the pit lane. So a car's position is a single number, how many laps it has driven, stored twice a second, plus
+the list of laps it ended in the pits. The shapes of the track and the pit lane are traced from the same race. At 20
+of the 21 circuits raced in both seasons, the two tracings of the track agree to about 3 cm.
+
+The feed isn't perfect. The exporter checks it against the official lap and sector times and repairs what it can, in
+`utils/positions.py`:
+
+| What goes wrong | Example | What the exporter does |
+| --- | --- | --- |
+| Positions run seconds late, then snap back | Canada 2025 | drives the cars through that stretch from lap and sector times, at the rhythm of a real lap |
+| A car jumps ahead for half a second, then back | every race | finds the smoothest path that a real car could have driven, with limits on acceleration and braking |
+| GPS fails, only fixed points around the lap update | Hungary 2026, from minute 9 | uses each point as an exact moment and drives between them |
+| Positions stop altogether | Monaco 2026, from minute 6 | drives the cars from lap and sector times alone |
+| Cars never appear in the pit lane | China 2026 | borrows the pit lane from the 2025 race and the stops from the timing feed |
+| A lap or pit stop is stamped late, or a stop is missing | Britain 2025, Australia 2026 | trusts the measured lap times, and works out stops from when cars were in the pit lane |
+| The first 25 laps are missing from the timing feed, or two laps are run together | Miami 2025, Netherlands 2026 | reads each lap off the positions, as the car crosses the line |
+| All lap times run behind every other feed | Austria 2026, by 1.8 s | finds true lights out from when the cars leave the grid |
+| A car "drives off" just before the feed loses it | Malaysia 2026, Lawson | gives up readings it couldn't have come back from |
+| Tyres listed on the wrong lap, or that nobody drove on | Monaco, Australia 2025 | matches each set to the stop where it went on |
+
+How well that works, over all 47 races: a car typically crosses the line within 0.04 s of its official time, and
+within half a second 99 times in 100. The order at the flag matches the official result in 32 races, and in the
+other 15 a time penalty changed it afterwards. The tests (`tests/test_replay.py`, `tests/test_positions.py`) break an
+invented race in each of these ways and check that the replay still tells the truth.
+
+Each file says how much of it was filled in (`filled`) and where (`gaps`), so the site can say so too. The corrected
+lap times also redraw the race page's lap chart. Races are exported oldest season first, because a race whose own
+feed can't show a circuit's grid or pit lane takes them from the other season.
+
+Since every car is on the same line, the feed can't tell which one is on the inside. Any side-by-side gap in the
+replay is drawn for clarity, not measured.
+
+```bash
+f1env/bin/python scripts/export_replay.py                             # every finished race not exported yet
+f1env/bin/python scripts/export_replay.py --season 2026 --rounds 9    # one race, about 45 seconds
+f1env/bin/python scripts/export_replay.py --details-only              # rebuild laps, tyres, passes... from saved positions
+```
+
+OpenF1's free tier allows 30 requests a minute; `utils/openf1.py` keeps to that.
+
 ## Run it
 
 ```bash
@@ -80,9 +128,11 @@ npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
 f1env/bin/python scripts/fetch_photos.py       # licensed photos -> frontend/public/img (+ credits.json)
-f1env/bin/python -I scripts/fetch_driver_photos.py  # a face for every driver -> frontend/public/img/drivers
+f1env/bin/python -I scripts/fetch_driver_photos.py  # a face and a cut-out for every driver -> frontend/public/img/drivers
+f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> frontend/public/img/teams (macOS 14+)
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
 f1env/bin/python scripts/export_site_data.py --season 2026
+f1env/bin/python scripts/export_site_data.py --season 2026 --extras   # only qualifying stats, sprints, standings, calendar
 
 npm run dev                               # FastAPI on :8000 + site on http://localhost:5173
 ```
@@ -100,7 +150,8 @@ The legacy desktop replay GUI needs two more packages: `pip install -r requireme
 ### Tests and checks
 
 ```bash
-f1env/bin/python -m pytest -q             # scoring, season metrics, exporter, OpenF1 lap maths, circuit outlines
+f1env/bin/python -m pytest -q             # scoring, season metrics, exporters, replay repair, and the published data:
+                                          # every race replays, results add up to the official standings
 npm test --prefix frontend                # podium scoring, formatting, data loading
 npm run lint --prefix frontend
 npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, clicks through it
@@ -127,10 +178,14 @@ half a day after qualifying ends, still well before the race. Trigger it by hand
 ```
 utils/              predictor, backtest, circuits (per-circuit tuning, configs for any season), sessions
                     (FastF1/Jolpica), openf1, circuit outlines, weather, season metrics
-scripts/            export_site_data.py, predict_race.py, fetch_photos.py, run_backtest.py
+                    positions (repairs the car position feed), replay (packs it, and tells the race's story),
+                    season extras (qualifying, sprints, standings)
+scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
+                    fetch_photos.py, fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
 backend/            FastAPI: telemetry replay + predictions API
 frontend/src/       pages/ (Landing, RaceFlow, ReplayPage), components/rosso/, styles/rosso.css
-frontend/public/    data/seasons.json + data/{2025,2026}/*.json (exported), img/ (photos + credits.json)
+frontend/public/    data/seasons.json, data/calendar.json, data/{2025,2026}/*.json, data/replay/ (all exported),
+                    img/ (photos + credits.json)
 backtest_results/   saved backtest runs
 tests/              pytest suite
 frontend/e2e/       Playwright smoke tests
@@ -141,15 +196,22 @@ desktop/            legacy Arcade replay GUI
 ## Credits
 
 - Race results: [FastF1](https://github.com/theOehrly/Fast-F1) via the [Jolpica F1 API](https://api.jolpi.ca/ergast/)
-- Lap data and team colours: [OpenF1](https://openf1.org)
+- Lap data, car positions, qualifying sectors, calendar and team colours: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0
 - Circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT)
 - Photos: Wikimedia Commons, CC BY / CC BY-SA — authors and licences in `frontend/public/img/credits.json`
   and in the site footer
 - Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
   CC0, cropped around the face with Apple's Vision framework — credits in `frontend/public/img/drivers/credits.json`
   and in the footer
+- Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds
+  — credits in `frontend/public/img/teams/credits.json`
 - Weather forecasts: [Open-Meteo](https://open-meteo.com)
 - Replay viewer: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) by Tom Shaw
 - Layout inspiration: Dimitri Alexis's "Formula 1 Website Redesign" on Dribbble
 
-MIT licence.
+## Licence
+
+The code is MIT. The data and photos keep their own licences. Everything adapted from OpenF1 stays
+**CC BY-NC-SA 4.0** (credit, non-commercial, share alike): the files in `frontend/public/data/replay`, the lap-by-lap
+positions and qualifying sectors in the race files, and `calendar.json`. Each photo's licence is in its
+`credits.json`. So don't put this site behind ads or a paywall.

@@ -5,13 +5,18 @@ Each portrait is the lead image of the driver's Wikipedia article (Wikipedia
 links from the Jolpica API), unless OVERRIDES names a better Commons file. Only
 freely licensed files are used (CC BY / CC BY-SA / CC0 / public domain).
 
-Each photo is cropped to a square around the face and saved as
-frontend/public/img/drivers/{CODE}.webp, with credits.json for the footer.
+Writes, under frontend/public/img/drivers/, with credits.json for the footer:
+
+  {CODE}.webp        a square around the face, for driver cards
+  {CODE}-bust.webp   head and shoulders cut out of the background, 720x900, for
+                     the driver screen: every face the same size and height
+
 On macOS the face is found with Apple's Vision framework (scripts/face_box.swift);
-elsewhere the crop assumes the usual portrait framing (face in the upper third).
+elsewhere the square assumes the usual portrait framing (face in the upper third).
+Busts need macOS 14 or later (scripts/cutout.swift).
 
 Usage:
-    python -I scripts/fetch_driver_photos.py [--size 320]
+    python -I scripts/fetch_driver_photos.py [--size 320] [--busts-only]
 """
 from __future__ import annotations
 
@@ -26,14 +31,21 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageOps
+from scipy import ndimage
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA = PROJECT_ROOT / "frontend" / "public" / "data"
 OUT = PROJECT_ROOT / "frontend" / "public" / "img" / "drivers"
 FACE_BOX = Path(__file__).resolve().parent / "face_box.swift"
+CUTOUT = Path(__file__).resolve().parent / "cutout.swift"
+BUST = (720, 900)       # width and height of a bust
+BUST_FACE = 0.305       # face height as a share of the bust
+BUST_FACE_AT = 0.465    # how far down its middle sits
 UA = {"User-Agent": "f1-analytics-dashboard/1.0 (driver photo credits)"}
 FREE_LICENCE = re.compile(r"^(CC BY(-SA)? \d\.\d|CC0|Public domain)$")
 
@@ -206,7 +218,75 @@ def fetch(size: int) -> None:
     print(f"✅ {len(credits)} portraits in {OUT.relative_to(PROJECT_ROOT)}" + (f"; missing: {', '.join(missing)}" if missing else ""))
 
 
+# ─── busts for the driver screen ──────────────────────────────────────────────
+
+def bust(job: tuple[str, Path, tuple[float, float, float, float]]) -> str:
+    """Crop a cut-out so the face has a fixed size and place, with the body running off the bottom."""
+    code, path, (fx, fy, fw, fh) = job
+    img = Image.open(path).convert("RGBA")
+    w, h = img.size
+    alpha = np.array(img)[..., 3].astype(float)
+    labels, count = ndimage.label(alpha > 60)
+    sizes = ndimage.sum(np.ones_like(alpha), labels, range(1, count + 1))
+    alpha[~np.isin(labels, [i + 1 for i, size in enumerate(sizes) if size > 0.06 * sizes.max()]) & (alpha > 60)] = 0
+    img.putalpha(Image.fromarray((np.clip((alpha - 60) / 160, 0, 1) * 255).astype(np.uint8)))
+
+    crop_h = min(fh * h / BUST_FACE, h - 1, (w - 1) * BUST[1] / BUST[0])
+    crop_w = crop_h * BUST[0] / BUST[1]
+    left = min(max((fx + fw / 2) * w - crop_w / 2, 0), max(w - crop_w, 0))
+    top = min((fy + fh / 2) * h - BUST_FACE_AT * crop_h, h - crop_h)  # the bottom edge must stay inside the photo
+    canvas = Image.new("RGBA", (round(crop_w), round(crop_h)))
+    canvas.paste(img, (-round(left), -round(top)))
+    out = np.array(canvas.resize(BUST, Image.LANCZOS)).astype(float)
+    if out[0, :, 3].max() > 60:  # the photo ends at the hair: fade the cut
+        out[:26, :, 3] *= np.linspace(0, 1, 26)[:, None]
+    if out[:, 0, 3].max() > 60:  # or at a shoulder
+        out[:, :40, 3] *= np.linspace(0, 1, 40)[None, :]
+    if out[:, -1, 3].max() > 60:
+        out[:, -40:, 3] *= np.linspace(1, 0, 40)[None, :]
+    target = OUT / f"{code}-bust.webp"
+    Image.fromarray(out.astype(np.uint8)).save(target, "WEBP", quality=84, alpha_quality=90, method=6)
+    return f"OK  {code}  bust  {target.stat().st_size // 1024:>3} KB"
+
+
+def fetch_busts() -> None:
+    """Cut every credited portrait out of its background. Uses the files credits.json already names."""
+    if not shutil.which("swift"):
+        print("Busts skipped: they need macOS 14 or later. The finished files are already in the repo.")
+        return
+    credits = json.loads((OUT / "credits.json").read_text())
+    infos = commons_info({code: c["title"] for code, c in credits.items()}, width=1280)
+    photos, cuts = Path(tempfile.mkdtemp(prefix="driver-photos-")), Path(tempfile.mkdtemp(prefix="driver-cutouts-"))
+    try:
+        pairs = []
+        for code, info in sorted(infos.items()):
+            photo = photos / f"{code}.jpg"
+            ImageOps.exif_transpose(Image.open(io.BytesIO(_get_bytes(info["thumburl"])))).convert("RGB").save(photo, "JPEG", quality=95)
+            pairs += [str(photo), str(cuts / f"{code}.png")]
+            time.sleep(1)
+        result = subprocess.run(["swift", str(CUTOUT), "person", *pairs], capture_output=True, text=True, timeout=900)
+        jobs = []
+        for line in result.stdout.splitlines():
+            if line.startswith("ok "):
+                _, path, box = line.split(" ", 2)
+                jobs.append((Path(path).stem, Path(path), tuple(map(float, box.split()))))
+            else:
+                print(line)
+        with ProcessPoolExecutor(4) as pool:
+            for line in pool.map(bust, jobs):
+                print(line)
+        missing = sorted(set(credits) - {code for code, _, _ in jobs})
+        print(f"✅ {len(jobs)} busts in {OUT.relative_to(PROJECT_ROOT)}" + (f"; missing: {', '.join(missing)}" if missing else ""))
+    finally:
+        shutil.rmtree(photos)
+        shutil.rmtree(cuts)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--size", type=int, default=320, help="output width and height in pixels")
-    fetch(parser.parse_args().size)
+    parser.add_argument("--size", type=int, default=320, help="output width and height of the squares, in pixels")
+    parser.add_argument("--busts-only", action="store_true", help="leave the squares and credits as they are")
+    args = parser.parse_args()
+    if not args.busts_only:
+        fetch(args.size)
+    fetch_busts()
