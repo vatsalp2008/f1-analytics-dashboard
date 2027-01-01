@@ -186,7 +186,7 @@ test('no style sheet fights an animation', async ({ page }) => {
   await page.getByRole('button', { name: 'Charles Leclerc' }).click();
   await expect(page.locator('.watch')).toBeVisible();
   expect(await fights()).toEqual([]);
-  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'race/2026/23': '.race-head .chip' })) {
+  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li' })) {
     await page.goto(address);
     await expect(page.locator(first).first()).toBeVisible();
     expect(await fights(), address).toEqual([]);
@@ -210,74 +210,9 @@ test('the dashboard fits, on every size of screen', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
 });
 
-test('race flow: pick a podium, see the model and the result, get a score', async ({ page }) => {
-  await page.goto('race/2025/8');
-  await expect(garage(page, 'Monaco Grand Prix')).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'LEC' }).first()).toBeVisible();
-
-  const next = page.locator('.act-nav').getByRole('button', { name: /Next|Lock it in/ });
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Call the podium' })).toBeVisible();
-  await expect(next).toBeDisabled();
-  await page.getByRole('button', { name: 'Ferrari heart' }).click();
-  await expect(page.locator('.my-podium .slot.filled')).toHaveCount(3);
-
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: "The model's call" })).toBeVisible();
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: 'What happened' })).toBeVisible();
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: 'The score' })).toBeVisible();
-
-  // Leclerc, Hamilton and Norris (pole) vs the real podium Norris, Leclerc, Piastri.
-  await expect(page.locator('.final h3').first()).toContainText('Copying the starting grid beat you both.');
-  await expect(page.locator('.score b')).toHaveText(['2', '4', '9']);
-  await expect(page.locator('svg path.ln').first()).toBeAttached();
-  await expectNoHorizontalOverflow(page);
-
-  // The pick is remembered on reload.
-  await page.reload();
-  await expect(page.getByRole('heading', { level: 2, name: 'The starting grid' })).toBeVisible();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.my-podium .slot.filled')).toHaveCount(3);
-});
-
-test('a race with a published prediction locks the result until race day', async ({ page }) => {
-  // Turn a finished race into an upcoming one, as the race-weekend workflow publishes it.
-  await page.route('**/data/2026/races/R23.json', async (route) => {
-    const race = await (await route.fetch()).json();
-    const entrants = race.result.map(({ code, number, name, team, color }) => ({ code, number, name, team, color }));
-    await route.fulfill({ json: { ...race, status: 'predicted', metrics: null, result: [], laps: undefined, entrants, forecast: { rain: 0.1, temp: 24 } } });
-  });
-  await page.goto('race/2026/23');
-  await expect(page.getByText("Model's call is in")).toBeVisible();
-  await expect(page.getByText('Forecast 24°C · rain 10%')).toBeVisible();
-  const next = page.locator('.act-nav').getByRole('button', { name: /Next|Lock it in/ });
-  await next.click();
-  await page.getByRole('button', { name: 'Ferrari heart' }).click();
-  await next.click();
-  await expect(page.getByRole('heading', { level: 2, name: "The model's call" })).toBeVisible();
-  await expect(page.locator('.locked')).toContainText('Come back after the race');
-  await expect(page.locator('.steps-bar').getByRole('button', { name: /What happened/ })).toBeDisabled();
-  await expect(page.locator('.act-nav').getByRole('button', { name: /Next/ })).toHaveCount(0);
-});
-
-test('links to a race work without choosing a team, and unknown paths lead home', async ({ page }) => {
-  await page.goto('race/2025/3');
-  await expect(garage(page, 'Japanese Grand Prix')).toBeVisible();
-  await page.getByRole('link', { name: 'Next race' }).click();
-  await expect(page).toHaveURL(/race\/2025\/4$/);
-  await page.getByRole('combobox', { name: 'Race in 2025' }).selectOption('8');
-  await expect(garage(page, 'Monaco Grand Prix')).toBeVisible();
+test('unknown addresses lead home', async ({ page }) => {
   await page.goto('no/such/page');
   await expect(garage(page, 'Pick your team')).toBeVisible();
   await page.goto('start/toyota');
   await expect(garage(page, 'Pick your team')).toBeVisible();
-});
-
-test('your driver is highlighted on the race page', async ({ page }) => {
-  await choose(page, 'mclaren', 'NOR');
-  await page.goto('race/2026/23');
-  await expect(page.locator('.gslot.fav')).toHaveCount(1);
-  await expect(page.locator('.gslot.fav')).toContainText('NOR');
 });

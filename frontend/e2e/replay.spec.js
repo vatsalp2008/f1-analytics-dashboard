@@ -1,4 +1,4 @@
-import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, onPhone, reducedMotion, test } from './site';
+import { choose, covered, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, onPhone, reducedMotion, test } from './site';
 
 const cards = (page) => page.getByRole('list', { name: /^\d{4} races/ }).getByRole('listitem');
 const clock = async (page) => { // the race clock, in seconds
@@ -20,21 +20,8 @@ async function watch(page, address) {
   await expect(page.locator('.race-view canvas')).toBeVisible();
 }
 
-const SPOTS = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.2], [0.5, 0.8]]; // across a button, and down it
-/** At the top of the page, the links and controls that can't be pressed everywhere: something lies over them, or they're outside the window. */
-const covered = (page) => page.evaluate((spots) => {
-  window.scrollTo(0, 0); // Playwright may have scrolled to press a button, which takes a phone's top bar out of sight
-  return [...document.querySelectorAll('.replay :is(a, button, select, input)')]
-    .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.scroller, .pins'))
-    .filter((e) => {
-      const box = e.getBoundingClientRect();
-      return spots.some(([across, down]) => {
-        const top = document.elementFromPoint(box.left + box.width * across, box.top + box.height * down);
-        return !top || !(e.contains(top) || top.contains(e));
-      });
-    })
-    .map((e) => e.getAttribute('aria-label') ?? e.textContent);
-}, SPOTS);
+/** It has to fit in the window as it is; its lists scroll inside. */
+const outOfReach = (page) => covered(page, '.replay', { fixed: true, except: '.scroller, .pins' });
 
 test('choose a race: both seasons, what your team did, and ways to narrow them down', async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
@@ -249,7 +236,7 @@ test('at the end: the podium, and where to next', async ({ page }) => {
   const result = page.getByRole('region', { name: 'The result' });
   await expect(result).toContainText('Leclerc wins', { timeout: 30_000 });
   await expect(result.getByRole('listitem')).toHaveText([/Russell/, /Leclerc/, /Hamilton/]);
-  await expect.poll(() => covered(page)).toEqual([]);
+  await expect.poll(() => outOfReach(page)).toEqual([]);
   await result.getByRole('link', { name: /^Next: / }).click();
   await expect(page).toHaveURL(/replay\/2026\/10$/);
 });
@@ -275,7 +262,7 @@ test('everything can be reached, on every size of screen', async ({ page }) => {
   await page.getByRole('button', { name: 'Follow Alonso' }).click();
   const sizes = [[1440, 900], [1181, 800], [1024, 768], [820, 1180], [700, 900], [390, 844], [320, 568], [844, 390], [667, 375]];
   await inWindows(page, sizes.map(([width, height]) => ({ width, height })), async (message) => {
-    await expect.poll(() => covered(page), { message }).toEqual([]);
+    await expect.poll(() => outOfReach(page), { message }).toEqual([]);
     await expectNoHorizontalOverflow(page);
   });
 });

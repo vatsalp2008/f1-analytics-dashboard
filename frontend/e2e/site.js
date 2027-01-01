@@ -36,6 +36,29 @@ export async function expectNoHorizontalOverflow(page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
+const SPOTS = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.2], [0.5, 0.8]]; // across a button, and down it
+/**
+ * The links and controls in `root` that can't be pressed everywhere, once nothing moves any more: something lies over
+ * them, or they're outside the window. Each is scrolled to first, unless the page has to fit as it is (`fixed`). Those
+ * in `except` don't count.
+ */
+export const covered = (page, root, { fixed = false, except = '[hidden]' } = {}) => page.evaluate(async ([inside, spots, still, not]) => {
+  const ending = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+  await Promise.all(ending.map((a) => a.finished.catch(() => {})));
+  window.scrollTo(0, 0); // Playwright may have scrolled to press a button, which takes a phone's top bar out of sight
+  return [...document.querySelectorAll(`${inside} :is(a, button, select, input)`)]
+    .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest(not))
+    .filter((e) => {
+      if (!still) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const box = e.getBoundingClientRect();
+      return spots.some(([across, down]) => {
+        const top = document.elementFromPoint(box.left + box.width * across, box.top + box.height * down);
+        return !top || !(e.contains(top) || top.contains(e));
+      });
+    })
+    .map((e) => e.getAttribute('aria-label') ?? e.textContent);
+}, [root, SPOTS, fixed, except]);
+
 /** Runs `check` in each of these windows, if this is the desktop project, or else only in the project's own. */
 export async function inWindows(page, sizes, check) {
   const all = test.info().project.name === 'desktop' ? sizes : [page.viewportSize()];
