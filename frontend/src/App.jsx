@@ -27,6 +27,7 @@ export default function App() {
               <Route path="/start" element={null} />
               <Route path="/start/:team" element={null} />
               <Route path="/replay/:season?" element={null} />
+              <Route path="/predict/:season?" element={null} />
             </Route>
             <Route path="/race/:season/:round" element={<RaceFlow />} />
             <Route path="/replay/:season/:round" element={<ReplayPage />} />
