@@ -52,7 +52,7 @@ export const loadDriverPhotos = () => getJSON('img/drivers/credits.json');
 export const loadCarPhotos = () => getJSON('img/teams/credits.json');
 export const imageUrl = (path) => `${BASE}${path}`;
 export const carImage = (code, small = false) => imageUrl(`img/teams/${code}${small ? '-sm' : ''}.webp`);
-export const driverImage = (code) => imageUrl(`img/drivers/${code}-bust.webp`);
+export const driverImage = (code, small = false) => imageUrl(`img/drivers/${code}-${small ? 'sm' : 'bust'}.webp`);
 
 /**
  * What a loader answers: undefined while it's on its way, null if it failed.

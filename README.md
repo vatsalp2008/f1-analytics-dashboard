@@ -159,7 +159,7 @@ python3 -m venv f1env
 npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
-f1env/bin/python -I scripts/fetch_driver_photos.py  # a face and a cut-out for every driver -> frontend/public/img/drivers
+f1env/bin/python -I scripts/fetch_driver_photos.py  # every driver, cut out, in two sizes -> frontend/public/img/drivers (macOS 14+)
 f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> frontend/public/img/teams (macOS 14+)
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
 f1env/bin/python scripts/export_site_data.py --season 2026
@@ -218,7 +218,7 @@ utils/              predictor, backtest, circuits (per-circuit tuning, configs f
                     positions (repairs the car position feed), replay (packs it, and tells the race's story),
                     season extras (qualifying, sprints, standings)
 scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
-                    fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
+                    fetch_driver_photos.py, fetch_team_photos.py, cutout.swift
 backend/            the earlier site's FastAPI server. The exporter still uses its calendar and prediction code
 frontend/src/       garage/ (choosing a team, a driver or a race, and the backdrop), dashboard/ (a file per panel),
                     watch/ (a race's own page), replay/ (reads and draws races), predict/ (calling a race, and you
@@ -242,7 +242,7 @@ desktop/            legacy Arcade replay GUI
 - Photos: Wikimedia Commons, CC BY / CC BY-SA. The site's credits page (`/credits`) names every author and licence,
   from the `credits.json` files in `frontend/public/img/drivers` and `teams`
 - Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
-  CC0, cropped around the face with Apple's Vision framework
+  CC0, cut out of their backgrounds with Apple's Vision framework
 - Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds
 - News: [BBC Sport](https://www.bbc.co.uk/sport/formula1)'s RSS feed, whole and in its own order
 - Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License
