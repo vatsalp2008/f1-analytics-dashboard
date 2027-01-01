@@ -26,6 +26,7 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
   - *which race?* A season as a wall of circuits with your team's result at each, which you can narrow down to your
     podiums, close finishes, the most passes, rain or red flags
   - *the picture*: the whole track, right behind any car, or wherever you drag it, in 3D or as a flat map
+    (whichever you choose is remembered)
   - *around it*: the running order with gaps, tyres and pit stops; one driver's place, neighbours and lap times; and
     what happened, as a list to jump around by, for that driver or the whole race
   - a timeline with the safety cars and those moments on it, speeds from 1x to 30x, and keys for everything (`?` lists
@@ -187,8 +188,8 @@ npm run test:e2e --prefix frontend        # Playwright: builds the Pages version
 ### Continuous integration and deployment
 
 Every pull request and every push to `main` runs [`ci.yml`](.github/workflows/ci.yml): pytest on Python 3.14,
-then lint, unit tests and the Playwright smoke tests against the production build. When `main` passes,
-[`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
+lint and unit tests, and the browser tests against the production build, with desktop, phone and reduced motion
+side by side. When all of it passes on `main`, [`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
 (one-time setup: repo **Settings → Pages → Source: GitHub Actions**).
 
 GitHub Pages can't run the news worker, so there the news panel links to BBC Sport. `frontend/wrangler.jsonc` has the
