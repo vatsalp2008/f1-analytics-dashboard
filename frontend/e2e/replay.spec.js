@@ -265,4 +265,7 @@ test('everything can be reached, on every size of screen', async ({ page }) => {
     await expect.poll(() => outOfReach(page), { message }).toEqual([]);
     await expectNoHorizontalOverflow(page);
   });
+  await page.setViewportSize({ width: 568, height: 268 }); // a small phone on its side, under the browser's own bar: too low for it all
+  await page.evaluate(() => window.scrollTo(0, 120)); // but a little further down are the controls
+  await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toBeInViewport({ ratio: 1 });
 });

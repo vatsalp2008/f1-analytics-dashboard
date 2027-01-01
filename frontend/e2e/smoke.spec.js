@@ -200,12 +200,12 @@ test('no style sheet fights an animation', async ({ page }) => {
 });
 
 test('the dashboard fits, on every size of screen', async ({ page }) => {
-  await choose(page, 'astonmartin', 'ALO');
+  await choose(page, 'astonmartin', 'HUL'); // the longest names there are
   await page.goto('./');
   await expect(page.locator('.next-tile')).toContainText(/Grand Prix|season is over/);
   await expect(page.locator('.podium-tile .times li')).toHaveCount(5);
   await expect(page.locator('.watch .order li').first()).toBeVisible();
-  await inWindows(page, [{ width: 1440, height: 900 }, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }], async (message) => {
+  await inWindows(page, [{ width: 1440, height: 900 }, { width: 1181, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 344, height: 882 }, { width: 320, height: 568 }], async (message) => {
     await expect.poll(() => clashes(page), { message }).toEqual([]);
     await expectNoHorizontalOverflow(page);
   });

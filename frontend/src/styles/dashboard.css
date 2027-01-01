@@ -48,7 +48,7 @@
 .watch { container: watch / inline-size; overflow: hidden; }
 .watch .race-view::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 250px; background: linear-gradient(90deg, rgba(8, 9, 12, .72) 45%, transparent); pointer-events: none; } /* behind the running order */
 .watch > *:not(.race-view) { z-index: 3; }
-.watch .race-picker { position: absolute; left: 11px; top: 9px; max-width: calc(100% - 440px); display: flex; align-items: center; border-radius: 8px; transition: background .2s; }
+.watch .race-picker { position: absolute; left: 11px; top: 9px; max-width: calc(100% - 486px); /* clear of the cameras, whoever they follow */ display: flex; align-items: center; border-radius: 8px; transition: background .2s; }
 .watch .race-picker:hover { background: rgba(255, 255, 255, .12); }
 .watch .race-picker select { appearance: none; min-width: 0; padding: 4px 28px 4px 7px; border: 0; background: none; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
 .watch .race-picker option, .watch .race-picker optgroup { background: #14161b; color: #fff; }
@@ -73,7 +73,7 @@
 .watch .order li.mine span { color: inherit; }
 
 @container watch (max-width: 719.98px) {
-  .watch .race-picker { max-width: calc(100% - 372px); }
+  .watch .race-picker { max-width: calc(100% - 412px); }
   .watch .ways .key { width: 36px; height: 36px; padding: 0; justify-content: center; }
   .watch .ways span { display: none; }
   .watch .cameras { right: 112px; }
@@ -190,4 +190,7 @@
   .chip { padding: 6px 12px; font-size: 14px; }
   .mid, .side { max-height: none; }
   .grow { max-height: 440px; }
+}
+@media (max-width: 359.98px) {
+  .dash .bar .brand span { display: none; } /* the longest names need the room */
 }
