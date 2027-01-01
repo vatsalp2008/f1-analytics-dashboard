@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Close, Grid, Outline } from '../components/Icons';
+import StartLights from '../components/StartLights';
 import Stage from '../garage/Stage';
 import { useArrivalFocus } from '../garage/useArrivalFocus';
 import { loadReplay } from '../replay/load';
@@ -23,13 +24,6 @@ import { KEYS, useKeys } from './useKeys';
 import { usePad } from './usePad';
 import '../styles/screen.css';
 import '../styles/replay.css';
-
-/** Five red lights, one a second, and out. */
-function StartLights({ t }) {
-  if (t >= 1.5) return null;
-  const lit = t >= 0 ? 0 : Math.min(5, Math.floor(t + 5) + 1);
-  return <div className="lights" role="img" aria-label={t < 0 ? 'The start lights' : 'Lights out'} data-out={t >= 0 || undefined}>{[1, 2, 3, 4, 5].map((n) => <i key={n} data-lit={n <= lit || undefined} />)}</div>;
-}
 
 function Help({ onClose }) {
   const ref = useRef(null);
@@ -111,7 +105,7 @@ function Race({ model, race, next, driver, accent, reduced, params }) {
           {pad && <RaceView player={player} driver={driver} accent={accent} reduced={reduced} pad={pad} explore onPick={follow} />}
           {pad && (
             <div className="clear" style={{ inset: `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px` }}>
-              {!model.story.green && <StartLights t={t} />}
+              {!model.story.green && t < 1.5 && <StartLights lit={t < 0 ? Math.min(5, Math.floor(t + 5) + 1) : 0} out={t >= 0} />}
               {caution && <p className="banner" data-flag={caution} aria-hidden="true">{FLAGS[caution]}</p>}
               {near && <MiniMap player={player} driver={driver} target={target} accent={accent} />}
               {model.estimated && <p className="filled">Positions worked out from lap times for much of this race</p>}

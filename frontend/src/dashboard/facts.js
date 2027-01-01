@@ -1,5 +1,5 @@
 /** What the dashboard says about a driver, a race weekend and a moment, worked out from the site's data. */
-import { ordinal } from '../utils/format';
+import { count, ordinal } from '../utils/format';
 
 const placed = (finish) => /^\d+$/.test(String(finish ?? ''));
 
@@ -71,6 +71,13 @@ export function nextSession(calendar, now) {
 export function timeLeft(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return { days: Math.floor(s / 86400), hours: Math.floor(s / 3600) % 24, minutes: Math.floor(s / 60) % 60, seconds: s % 60 };
+}
+
+/** The biggest unit of that, in words: "3 days", "1 hour". */
+export function howLong(ms) {
+  const { days, hours, minutes } = timeLeft(ms);
+  if (days) return count(days, 'day');
+  return hours ? count(hours, 'hour') : count(minutes, 'minute');
 }
 
 const simple = (text) => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

@@ -2,18 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Back10, ChevronDown, Flag, Forward10, Keyboard, Link2, Pause, Play } from '../components/Icons';
 import { SPEEDS } from '../replay/player';
 import { clockText, FLAGS, momentWords } from '../replay/words';
+import { useSize } from '../utils/useSize';
 import { along, foremost, lapMarks, pins } from './timeline';
-
-/** How wide an element is, in pixels. */
-function useWidth(ref) {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const watcher = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
-    watcher.observe(ref.current);
-    return () => watcher.disconnect();
-  }, [ref]);
-  return width;
-}
 
 const SHAPES = {
   up: 'M6 1.5 11.2 10H.8Z', down: 'M6 10.5.8 2h10.4Z', fight: 'M6 .6 11.4 6 6 11.4.6 6Z',
@@ -47,7 +37,7 @@ const ON_LINE = new Set(['start', 'grid', 'absent', 'green', ...Object.keys(FLAG
 function Timeline({ player, t, when, moments, names, lens, onJump }) {
   const { model } = player;
   const box = useRef(null);
-  const width = useWidth(box);
+  const { width } = useSize(box);
   const marks = useMemo(() => lapMarks(player, width || 800), [player, width]);
   const shown = useMemo(() => pins(player, moments.filter((m) => !ON_LINE.has(m.kind)), width || 800), [player, moments, width]);
   return (

@@ -49,6 +49,13 @@ h1:focus { outline: none; } /* focused by script when a page opens, to announce 
   transition: background .2s, border-color .2s, color .2s;
 }
 .pill:hover { background: #fff; color: #08090b; border-color: #fff; }
+.pill svg { flex: none; width: 14px; height: 14px; }
+.panel { border-radius: 16px; border: 1px solid rgba(255, 255, 255, .15); background: linear-gradient(180deg, rgba(12, 13, 17, .78), rgba(8, 9, 12, .86)); box-shadow: 0 20px 50px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .1); overflow: hidden; }
+
+/* the top of every page */
+.bar { display: flex; align-items: center; gap: 18px; height: 74px; padding: 0 var(--gut); }
+.bar .brand { padding: 8px 0; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; }
+.bar .sp { flex: 1; }
 
 /* a circuit, from the Outline icon */
 .outline path { fill: none; stroke: var(--acc); stroke-width: 9; stroke-linejoin: round; }

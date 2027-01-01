@@ -1,9 +1,6 @@
 /* The dashboard, laid out like a pit wall. The garage behind it is in garage.css, and --floor (the line the car stands on) comes from Stage. */
 .dash { position: relative; z-index: 2; }
 
-.dash .bar { display: flex; align-items: center; gap: 18px; height: 74px; padding: 0 var(--gut); }
-.dash .bar .brand { padding: 8px 0; font-size: 17px; letter-spacing: -.01em; }
-.dash .bar .sp { flex: 1; }
 .dash .bar .next { font-weight: 500; color: rgba(255, 255, 255, .92); }
 .dash .bar .next b { font-weight: 700; }
 .me {
