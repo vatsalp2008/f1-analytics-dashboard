@@ -71,7 +71,7 @@ export default function RaceEditor({ book, version, race, circuits, mine, carryi
           </select>
           <ChevronDown />
         </span>
-        {weekend.races.length > 1 && (
+        {weekend.races[0].sprint && (
           <span className="switch" role="group" aria-label="Which race">
             {weekend.races.map((r) => <button type="button" key={r.id} aria-pressed={r === race} onClick={() => onPick(r.id)}>{r.sprint ? 'Sprint' : 'Grand Prix'}</button>)}
           </span>

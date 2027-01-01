@@ -37,8 +37,8 @@ function Calculator({ book, seasons, circuits, team, driver, bar, reduced }) {
   const mine = driver in names ? driver : null;
   const subject = mine ?? official.drivers[1].id; // whose title the questions are about
   const questions = useMemo(() => questionsFor(races, { driver: subject, names }), [races, subject, names]);
-  const [at, setAt] = useState(() => firstToShow(races, version, mine)); // the id of the race to change
-  const race = races.find(({ id }) => id === at);
+  const [at, setAt] = useState(() => firstToShow(races, version, mine)); // the id of the race to change, or its weekend's round
+  const race = races.find(({ id }) => id === at) ?? races.find(({ round }) => String(round) === at); // on a Saturday there may be only a sprint
   const change = (next) => setQuery(toSearch(next, races), { replace: true, preventScrollReset: true });
   /** The same season with the order of the race on show made into another by `make`: {version, order}. */
   const rewritten = (from, make) => {

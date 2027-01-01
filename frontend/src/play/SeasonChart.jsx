@@ -47,7 +47,7 @@ export default function SeasonChart({ book, version, rows, settled, mine, at, ci
   const picked = weekends.findIndex(({ round }) => round === at);
   const on = near ?? picked;
   const standing = (n) => (!rows.some(({ after }) => after[n]) ? [] : [...new Set([...[...everyone].sort((a, b) => gaps[a][n] - gaps[b][n]).slice(0, 3), ...lines.filter((code) => code === mine)])]);
-  const spoken = (n) => `After the ${weekends[n].short}: ${standing(n).map((code) => (gaps[code][n] ? `${names[code]} ${gaps[code][n]} behind` : `${names[code]} leads`)).join(', ') || 'nobody leads yet'}`;
+  const spoken = (n) => `After the ${weekends[n].short}${weekends[n].races.at(-1).sprint ? ' sprint' : ''}: ${standing(n).map((code) => (gaps[code][n] ? `${names[code]} ${gaps[code][n]} behind` : `${names[code]} leads`)).join(', ') || 'nobody leads yet'}`;
 
   const nearest = (e) => Math.min(weekends.length - 1, Math.max(0, Math.round((e.clientX - box.current.getBoundingClientRect().left - left) / step) - 1));
   const follow = (e) => {

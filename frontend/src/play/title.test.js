@@ -21,7 +21,7 @@ describe.each(readData('seasons.json').seasons.map((s) => s.season))('the %i sea
   const races = racesOf(season);
 
   it('is the official one until something changes: every place, point and win, for drivers and teams', () => {
-    const { drivers, teams } = championship(races);
+    const { drivers, teams } = championship(races.filter((r) => r.round <= official.round)); // results can be out before the table is
     expect(drivers.map(({ id, points, wins }, i) => [i + 1, id, points, wins])).toEqual(official.drivers.map((d) => [d.pos, d.code, d.points, d.wins]));
     expect(teams.map(({ id, points, wins }, i) => [i + 1, id, points, wins])).toEqual(official.teams.map((t) => [t.pos, t.team, t.points, t.wins]));
   });
@@ -34,7 +34,11 @@ describe.each(readData('seasons.json').seasons.map((s) => s.season))('the %i sea
       expect(Object.keys(race.teams)).toEqual(expect.arrayContaining(there));
       expect(race.points.length).toBe(race.sprint ? 8 : 10);
     }
-    expect(races.filter((r) => r.sprint)).toHaveLength(season.races.filter((r) => r.hasSprint).length);
+    for (const { round, hasSprint, status } of season.races) {
+      const ids = races.filter((r) => r.round === round).map((r) => r.id);
+      if (status === 'completed') expect(ids).toEqual(hasSprint ? [`${round}s`, `${round}`] : [`${round}`]);
+      else expect(ids).toEqual(ids.length ? [`${round}s`] : []); // on a Saturday, the sprint
+    }
   });
 
   it('shares a version as a link, and reads it back', () => {
@@ -48,6 +52,15 @@ describe.each(readData('seasons.json').seasons.map((s) => s.season))('the %i sea
     expect(link).toMatch(/^[\w.=&]+$/); // nothing a chat would turn into something else
     expect(sameVersion(fromSearch(new URLSearchParams(link), races), version)).toBe(true);
   });
+});
+
+test('a sprint counts as soon as it has been run, before its Grand Prix', () => {
+  const season = seasonOf(['AAA BBB CCC', 'BBB AAA CCC'], { sprints: { 2: { order: ['CCC', 'AAA', 'BBB'], points: [8, 7, 6], out: [] } } });
+  const saturday = { ...season, races: season.races.map((r) => ({ ...r, status: r.round === 2 ? 'predicted' : r.status })) };
+  for (const d of Object.values(saturday.drivers)) d.rounds = d.rounds.filter((r) => r.round === 1);
+  const races = racesOf(saturday);
+  expect(races.map((r) => r.id)).toEqual(['1', '2s']);
+  expect(table(championship(races).drivers)).toEqual([['AAA', 32], ['BBB', 24], ['CCC', 23]]);
 });
 
 test('what the disqualifications of Las Vegas 2025 cost McLaren', () => {

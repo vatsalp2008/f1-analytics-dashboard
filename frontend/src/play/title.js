@@ -11,13 +11,13 @@ import { isClassified } from '../utils/race-format';
 export const OFFICIAL = { races: {} };
 
 /**
- * Every race that has been run, in the order they were, a weekend's sprint before its Grand Prix:
+ * Every race that has been run, in the order they were, a weekend's sprint before its Grand Prix, which may be still to come:
  * [{id, round, sprint, short, circuitId, order, out, points, teams}]. `order` is who finished, from first to last, `out`
  * who didn't: [{code, finish, was}], where `was` is the place they had before it went wrong. `points` is what each place
  * scored, and `teams` who drove for whom: {code: team}.
  */
 export function racesOf(season) {
-  return season.races.filter((r) => r.status === 'completed').flatMap(({ round, short, circuitId }) => {
+  return season.races.flatMap(({ round, short, circuitId, status }) => {
     const there = Object.entries(season.drivers).flatMap(([code, d]) => d.rounds.filter((r) => r.round === round).map((r) => ({ ...r, code, team: r.team ?? d.team })));
     const finished = there.filter((r) => isClassified(r.finish)).sort((a, b) => a.finish - b.finish);
     const out = there.filter((r) => !isClassified(r.finish)).map(({ code, finish, was }) => ({ code, finish, was })).sort((a, b) => a.was - b.was);
@@ -28,7 +28,7 @@ export function racesOf(season) {
     const race = { round, short, circuitId, teams };
     return [
       ...(sprint ? [{ ...race, id: `${round}s`, sprint: true, order: sprint.order, out: sprint.out, points: sprint.points }] : []),
-      { ...race, id: String(round), sprint: false, order: finished.map((r) => r.code), out, points: finished.map((r) => r.points).filter(Boolean) },
+      ...(status === 'completed' ? [{ ...race, id: String(round), sprint: false, order: finished.map((r) => r.code), out, points: finished.map((r) => r.points).filter(Boolean) }] : []),
     ];
   });
 }

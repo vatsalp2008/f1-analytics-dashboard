@@ -185,6 +185,28 @@ test('what if: links that make little sense', async ({ page }) => {
   await expect(verdict(page)).toHaveText(/^Antonelli won the 2026 title/);
 });
 
+test('what if: in the middle of a season, between a sprint and its Grand Prix', async ({ page }) => {
+  await page.route('**/data/2025/season.json', async (route) => { // as it was on the Saturday of Belgium
+    const season = await (await route.fetch()).json();
+    const before = (round) => round < 13;
+    await route.fulfill({
+      json: {
+        ...season,
+        races: season.races.map((r) => ({ ...r, status: before(r.round) ? r.status : r.round === 13 ? 'predicted' : 'scheduled' })),
+        drivers: Object.fromEntries(Object.entries(season.drivers).map(([code, d]) => [code, { ...d, rounds: d.rounds.filter((r) => before(r.round)) }])),
+        sprints: Object.fromEntries(Object.entries(season.sprints).filter(([round]) => round <= 13)),
+      },
+    });
+  });
+  await page.goto('play/title/2025');
+  await expect(verdict(page)).toHaveText('Piastri leads the 2025 championship by 9 points.');
+  await race(page).selectOption('13');
+  await expect(page.getByRole('group', { name: 'Which race' }).getByRole('button')).toHaveText('Sprint');
+  await expect(page.getByRole('slider', { name: 'Race' })).toHaveAttribute('aria-valuetext', /^After the Belgian GP sprint: Piastri leads, Norris 9 behind/);
+  await page.getByRole('button', { name: 'Leave it out' }).click();
+  await expect(verdict(page)).toHaveText('Piastri would still lead the 2025 championship by 8 points instead of 9.');
+});
+
 test('what if: everything can be reached, on every size of screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); // everything stands where it ends up, without waiting for it to get there
   await choose(page, 'astonmartin', 'HUL');
