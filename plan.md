@@ -25,6 +25,8 @@ tracks what has been built and what could come next.
 - **Call a podium against the model.** For every race: qualifying on a board, three drivers to put on the podium, then
   the model's call, the race lap by lap and the score. "You against the model" adds them up and says how good the model
   is, race by race. It replaces the last page with the old design.
+- **Play.** What if…? changes any race of a season and counts both championships again, with a link to share each
+  version. The daily challenge is one puzzle a day for everyone: a circuit, a driver, a race or a podium to name.
 - **Live predictions.** `.github/workflows/race-weekend.yml` publishes the model's call after qualifying (with
   the live forecast) and scores that published call after the race, then redeploys.
 - **Tests and CI.** pytest, Vitest and Playwright smoke tests (desktop, phone, reduced motion) on every pull
@@ -34,9 +36,8 @@ tracks what has been built and what could come next.
 
 Each step is a pull request into `next`. The live site doesn't change until `next` is merged into `main`.
 
-1. **Play**: the title calculator and the daily challenge as full pages, with links to share a result.
-2. **Launch** on Cloudflare, with the old address redirecting.
-3. **A driving game** on the same 3D tracks.
+1. **Launch** on Cloudflare, with the old address redirecting.
+2. **A driving game** on the same 3D tracks.
 
 ## Next ideas, ranked by value
 
