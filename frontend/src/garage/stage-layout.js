@@ -27,6 +27,8 @@ const ABOVE = {
   finish: [[LOW, 292], [0, 146]], score: [[LOW, 292], [0, 146]],
 };
 const ABOVE_STACKED = 200;
+const BAR = 74; // the top bar
+const NARROW = 620; // windows with no room for a podium beside the lettering
 
 /** Calling a race: the floor, and how wide each podium on it is. The columns are those in predict.css. */
 function podiums(view, vw, vh, stacked) {
@@ -44,12 +46,26 @@ function podiums(view, vw, vh, stacked) {
   return { car: 0, floor, stand, left: center, word: { width: most * 0.98, caps, base: stacked ? shoulders : Math.max(shoulders, above + caps), center } };
 }
 
+/** Who would be champion: their name on the wall with the podium of the season beside it, or under it on a phone. */
+function season(vw, vh) {
+  const gut = gutter(vw);
+  if (vw < NARROW) {
+    const stand = Math.min(vw - gut * 2, 264);
+    const word = { width: vw - gut * 2, caps: vw * 0.14, base: BAR + vw * 0.14, center: vw / 2 };
+    return { car: 0, floor: word.base + stand * TALL - 12, stand, left: vw / 2, word };
+  }
+  const floor = Math.min(310, Math.max(158, vh * 0.26));
+  const stand = Math.min(vw * 0.3, (floor - BAR - 4) / TALL);
+  return { car: 0, floor, stand, left: vw - gut - stand / 2, word: { width: vw - gut * 2 - stand - 32, caps: floor - BAR - 20, base: floor - 10, center: null } };
+}
+
 /**
  * `view` is 'pick' (a driver on each side, car in front), 'dash' (car in the top right corner),
  * 'races' (the same, smaller, beside the season's number), 'race' (no car: the circuit's name
  * high on the wall, between the replay page's panels), or 'podium', 'podiums', 'finish' and 'score'
  * (no car either: the name hangs behind one podium, two, or one with the points above it, to the
- * right of the board or above it), the first two also with '-ahead' for a race that's still to come.
+ * right of the board or above it), the first two also with '-ahead' for a race that's still to come, or 'title'
+ * (the champion's name beside the podium of a season).
  * Returns the car's width and centre, the line it stands on, and the box for the lettering:
  * its width, its tallest capitals, the line it sits on, and its centre (null: against the left edge).
  * With podiums, also how wide each is: `stand`.
@@ -67,6 +83,7 @@ export function stageLayout(view, vw, vh, phone = vw <= PHONE) {
     return { car: 0, floor, left: vw / 2, word: { width: Math.max(120, vw - 2 * (gut + 330)), caps: vh * 0.12, base: floor - vh * 0.02, center: vw / 2 } };
   }
   if (view in ABOVE) return podiums(view, vw, vh, stacked);
+  if (view === 'title') return season(vw, vh);
   if (view === 'races') {
     const car = stacked ? vw * 0.56 : Math.min(vw * 0.34, 600);
     const floor = (stacked ? 70 : 76) + car * CAR_HEIGHT;

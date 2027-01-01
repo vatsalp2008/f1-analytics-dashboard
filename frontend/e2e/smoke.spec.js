@@ -138,8 +138,8 @@ test('play: the calculator recounts the title and the daily circuit remembers yo
   const title = page.locator('.calc-tile');
   await title.getByRole('button', { name: 'Official' }).click();
   await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toContainText('442');
-  await title.getByRole('button', { name: 'No sprints' }).click();
-  await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toContainText('411');
+  await title.getByRole('button', { name: 'Only wins' }).click();
+  await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toHaveText('ANT10');
   await expect(title.locator('li.mine')).toContainText('OCO');
 
   const daily = page.locator('.daily-tile');
@@ -149,6 +149,11 @@ test('play: the calculator recounts the title and the daily circuit remembers yo
   const verdict = await daily.getByRole('status').textContent();
   await page.reload();
   await expect(daily.getByRole('status')).toHaveText(verdict);
+
+  await title.getByRole('button', { name: 'Only wins' }).click();
+  await title.click({ position: { x: 200, y: 20 } }); // the whole tile leads to the calculator, with what's on show
+  await expect(page).toHaveURL(/play\/title\/2026\?count=wins$/);
+  await expect(garage(page, 'What if…')).toBeVisible();
 });
 
 test('news: the BBC whole and in order, the Guardian about your team, or a way to read it elsewhere', async ({ page }) => {
@@ -192,7 +197,7 @@ test('no style sheet fights an animation', async ({ page }) => {
   await page.getByRole('button', { name: 'Charles Leclerc' }).click();
   await expect(page.locator('.watch')).toBeVisible();
   expect(await fights()).toEqual([]);
-  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li' })) {
+  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li', 'play/title/2025?count=wins': '.standing li' })) {
     await page.goto(address);
     await expect(page.locator(first).first()).toBeVisible();
     expect(await fights(), address).toEqual([]);
