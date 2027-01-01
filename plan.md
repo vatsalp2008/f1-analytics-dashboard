@@ -19,6 +19,9 @@ tracks what has been built and what could come next.
 - **Your team's garage.** The site's new front: choose a team and a driver, then a dashboard in the team's colours with
   a 3D race replay, a podium to call, a title calculator, a daily challenge, news, the next session, form and best
   moments. The Ferrari home page it replaces is in the git history.
+- **A page for each race replay.** A wall of races with your team's results, then any of the 47 in 3D: pit stops and
+  tyres, a timeline to jump around by, keyboard controls and links to a moment. It replaces the telemetry replay page,
+  which needed the Python server and F1's timing archive (F1 TV login).
 - **Live predictions.** `.github/workflows/race-weekend.yml` publishes the model's call after qualifying (with
   the live forecast) and scores that published call after the race, then redeploys.
 - **Tests and CI.** pytest, Vitest and Playwright smoke tests (desktop, phone, reduced motion) on every pull
@@ -28,13 +31,11 @@ tracks what has been built and what could come next.
 
 Each step is a pull request into `next`. The live site doesn't change until `next` is merged into `main`.
 
-1. **Replay page**: a race picker with your team's results, pit stops and tyres, a timeline with markers to jump to,
-   keyboard controls. Replaces the telemetry replay page, which needs F1's timing archive (F1 TV login).
-2. **Predict**: the race page in the new design, starting from the qualifying stats, plus "How good is the model?" with
+1. **Predict**: the race page in the new design, starting from the qualifying stats, plus "How good is the model?" with
    every race scored.
-3. **Play**: the title calculator and the daily challenge as full pages, with links to share a result.
-4. **Launch** on Cloudflare, with the old address redirecting.
-5. **A driving game** on the same 3D tracks.
+2. **Play**: the title calculator and the daily challenge as full pages, with links to share a result.
+3. **Launch** on Cloudflare, with the old address redirecting.
+4. **A driving game** on the same 3D tracks.
 
 ## Next ideas, ranked by value
 
