@@ -1,4 +1,4 @@
-import { choose, expect, expectNoHorizontalOverflow, garage, inWindows, NEWS, reducedMotion, story, test } from './site';
+import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, story, test } from './site';
 
 const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
 
@@ -22,6 +22,9 @@ const clashes = (page) => page.evaluate(() => {
   }
   return found;
 });
+
+// The race on the big screen is a flat map, which is quicker to draw, except in the tests about it
+test.beforeEach(async ({ page }, { tags }) => { if (!tags.includes('@picture')) await insistOn(page, 'flat'); });
 
 test('a first visit: pick a team, then a driver, then it’s their garage', async ({ page }) => {
   await page.goto('./');
@@ -71,7 +74,7 @@ test('changing team changes the whole site’s colours', async ({ page }) => {
   expect(await colour(page)).not.toBe(before);
 });
 
-test('the big screen shows a race: play, pause, jump, change race', async ({ page }) => {
+test('the big screen shows a race: play, pause, jump, change race', { tag: '@picture' }, async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
   await page.goto('./');
   const screen = page.getByRole('region', { name: 'Watch a race' });
@@ -91,7 +94,7 @@ test('the big screen shows a race: play, pause, jump, change race', async ({ pag
   await expect(screen.locator('.lap')).toContainText(reducedMotion() ? 'Lights out in a moment' : /Lights out in a moment|Lap 1 of 78/);
 });
 
-test('the big screen leads to the race’s own page, at the same second, and to all races', async ({ page }) => {
+test('the big screen leads to the race’s own page, at the same second, and to all races', { tag: '@picture' }, async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
   await page.goto('./');
   const screen = page.getByRole('region', { name: 'Watch a race' });
@@ -109,7 +112,7 @@ test('the big screen leads to the race’s own page, at the same second, and to 
   await expect(garage(page, 'Which race?')).toBeVisible();
 });
 
-test('a best moment plays on the big screen, with the camera on the driver', async ({ page }) => {
+test('a best moment plays on the big screen, with the camera on the driver', { tag: '@picture' }, async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
   await page.goto('./');
   const moment = page.locator('.moments-tile').getByRole('button').first();
@@ -158,6 +161,36 @@ test('news: the BBC whole and in order, the Guardian about your team, or a way t
   await page.route('**/api/news', (route) => route.fulfill({ status: 502, json: { bbc: null, guardian: null } }));
   await page.reload();
   await expect(news.getByRole('link', { name: 'Read it on BBC Sport' })).toBeVisible();
+});
+
+test('no style sheet fights an animation', async ({ page }) => {
+  // Where one does, a script can take a half-faded label for a finished one and leave it so, as happened on slow phones
+  await page.addInitScript(() => {
+    window.fights = [];
+    const look = () => {
+      for (const e of [...document.querySelectorAll('[style]')].filter((el) => el._gsap)) { // those a script is moving
+        const { transitionProperty, transitionDuration } = getComputedStyle(e);
+        const times = transitionDuration.split(', ').map(parseFloat);
+        const moved = [...e.style].filter((name) => !['none', ''].includes(e.style.getPropertyValue(name)));
+        const both = transitionProperty.split(', ').filter((name, i) => times[i % times.length] > 0.01 && (name === 'all' || moved.includes(name)));
+        const label = `${e.tagName.toLowerCase()}.${e.classList}: ${both}`;
+        if (both.length && !window.fights.includes(label)) window.fights.push(label);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const fights = () => page.evaluate(() => window.fights);
+  await page.goto('start');
+  await page.getByRole('link', { name: /^Ferrari/ }).click();
+  await page.getByRole('button', { name: 'Charles Leclerc' }).click();
+  await expect(page.locator('.watch')).toBeVisible();
+  expect(await fights()).toEqual([]);
+  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'race/2026/23': '.race-head .chip' })) {
+    await page.goto(address);
+    await expect(page.locator(first).first()).toBeVisible();
+    expect(await fights(), address).toEqual([]);
+  }
 });
 
 test('the dashboard fits, on every size of screen', async ({ page }) => {

@@ -217,6 +217,7 @@
 
   .controls .cameras { top: 8px; left: var(--gut); }
   .controls .key.flat { position: absolute; right: var(--gut); top: calc(var(--picture) - 42px); }
+  .race:has(.finish) .key.flat { visibility: hidden; } /* the result lies there */
   .timeline { height: 42px; }
   .timeline .pins { display: none; } /* too small for a finger, and the list has them all */
 

@@ -47,7 +47,7 @@ export default function PickRace({ team, driver, facts, year, reduced }) {
   const winner = (race) => `${lastName(season?.drivers[race.podium[0]]?.name ?? race.podium[0])} won`;
 
   useGSAP(() => {
-    if (ready && !reduced) gsap.from('.race-card', { y: 34, autoAlpha: 0, duration: 0.6, stagger: 0.022, ease: 'power3.out', clearProps: 'transform,opacity,visibility' });
+    if (ready && !reduced) gsap.from('.circuits > li', { y: 34, autoAlpha: 0, duration: 0.6, stagger: 0.022, ease: 'power3.out', clearProps: 'transform,opacity,visibility' }); // not the card: its own transition would fight it
   }, { scope: root, dependencies: [ready, year, way], revertOnUpdate: true });
 
   return (

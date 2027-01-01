@@ -107,6 +107,7 @@
 .pick { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .pick h1 { position: absolute; left: 0; right: 0; top: clamp(20px, 4.2vh, 44px); padding: 0 var(--gut); text-align: center; font-size: min(6.4vw, clamp(26px, 3.3vw, 50px)); }
 .pick .tag { position: absolute; top: calc(var(--floor) - 47vh); text-shadow: 0 3px 26px rgba(0, 0, 0, .75); transition: opacity .3s; }
+.pick .tag[style*="opacity"] { transition: none; } /* while the script fades it in */
 .pick .tag.left { left: max(3vw, calc(50vw - 660px)); }
 .pick .tag.right { right: max(3vw, calc(50vw - 660px)); text-align: right; }
 .pick .tag.dim { opacity: .35; }

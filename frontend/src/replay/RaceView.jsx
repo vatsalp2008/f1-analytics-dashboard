@@ -1,9 +1,14 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { readStore, writeStore } from '../utils/motion';
 import FlatView from './engine/FlatView';
 
+const CHOSEN = 'race-picture'; // '3d' or 'flat', once the visitor has said which they want
 const SMOOTH = 1 / 40; // seconds a frame: slower than this, draw fewer pixels
 const SLOW = 1 / 22; // and if it's still slower than this, the flat map is the better picture
 const WATCHED = 70; // frames timed before deciding
+const PATIENCE = 2; // or seconds, where that many would take longer
+const FEWEST = 6; // frames, even then
+const CATCH_UP = 0.25; // seconds a frame may move the race on: it keeps its speed down to four frames a second
 const STILL = 6; // pixels: a press that moves less than this is a click, not a drag
 let flatOnly = false; // once found to be needed, for the rest of the visit
 let no3d = false; // the browser can't do it at all
@@ -35,7 +40,12 @@ export default function RaceView({ player, driver, accent, reduced, labels = 'le
   const flat = useSyncExternalStore(player.subscribe, () => player.flat);
 
   useEffect(() => {
-    if (flat === null) { player.set({ flat: flatOnly || no3d, no3d }); return undefined; }
+    if (flat === null) {
+      const chosen = readStore(CHOSEN);
+      player.set({ flat: no3d || (chosen ? chosen === 'flat' : flatOnly), no3d, insisted: Boolean(chosen) });
+      return undefined;
+    }
+    if (player.insisted && !no3d) writeStore(CHOSEN, flat ? 'flat' : '3d');
     let live = true;
     let frame = 0;
     let onScreen = true;
@@ -55,14 +65,15 @@ export default function RaceView({ player, driver, accent, reduced, labels = 'le
       opened.onResize = () => { moving = performance.now(); };
       let before = performance.now();
       let settled = before + 1500; // the page is still busy just after opening
+      let timing = !(opened instanceof FlatView); // until it's clear how fast this device is
       let pace = [];
       const tick = (now) => {
         if (!live) return;
         frame = requestAnimationFrame(tick);
         const dt = (now - before) / 1000;
         before = now;
-        if (!onScreen || document.hidden || dt > 0.5) { settled = now + 500; return; }
-        player.tick(Math.min(0.05, dt), now);
+        if (!onScreen || document.hidden) { settled = now + 500; return; }
+        player.tick(Math.min(CATCH_UP, dt), now);
         if (player.target !== target) {
           target = player.target;
           opened.follow(target);
@@ -77,16 +88,18 @@ export default function RaceView({ player, driver, accent, reduced, labels = 'le
         shown = player.t;
         if (reduced && now - moving > 2500) return; // paused, and the camera has arrived
         opened.render(player.t, Math.min(0.05, dt));
-        if (opened instanceof FlatView || now < settled || pace.length === WATCHED) return;
+        if (!timing || now < settled) return;
         pace.push(dt);
-        if (pace.length < WATCHED) return;
-        const usual = [...pace].sort((a, b) => a - b)[WATCHED / 2];
+        const enough = pace.length === WATCHED || (pace.length >= FEWEST && pace.reduce((a, b) => a + b) > PATIENCE);
+        if (!enough) return;
+        const usual = [...pace].sort((a, b) => a - b)[Math.floor(pace.length / 2)];
         if (usual > SMOOTH && opened.coarser()) {
           pace = [];
           settled = now + 300;
-        } else if (usual > SLOW && !player.insisted) {
-          giveUp();
+          return;
         }
+        timing = false;
+        if (usual > SLOW && !player.insisted) giveUp();
       };
       frame = requestAnimationFrame(tick);
     };

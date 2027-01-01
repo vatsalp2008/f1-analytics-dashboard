@@ -24,6 +24,11 @@ export const choose = (page, team, driver) => page.addInitScript((choice) => {
   if (!window.localStorage.getItem('garage-choice')) window.localStorage.setItem('garage-choice', choice);
 }, JSON.stringify({ team, driver }));
 
+/** Arrive as someone who has chosen how to see a race before, '3d' or 'flat': it stays so however slow the computer running the tests. */
+export const insistOn = (page, picture) => page.addInitScript((chosen) => {
+  if (!window.localStorage.getItem('race-picture')) window.localStorage.setItem('race-picture', chosen);
+}, JSON.stringify(picture));
+
 export const garage = (page, name) => page.getByRole('heading', { level: 1, name });
 
 export async function expectNoHorizontalOverflow(page) {

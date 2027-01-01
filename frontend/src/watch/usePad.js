@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 const GAP = 10; // pixels between the track and a panel
 
@@ -22,7 +22,7 @@ export function covered(picture, panels) {
 /** The pixels to keep clear of the track on each side. The style sheet says how many at the top, in --clear-top. */
 export function usePad(screen, panels) {
   const [pad, setPad] = useState(null);
-  useEffect(() => {
+  useLayoutEffect(() => { // so that it stops before the page is taken away
     const measure = () => {
       const top = parseFloat(getComputedStyle(screen.current).getPropertyValue('--clear-top')) || 0;
       const next = { top, ...covered(screen.current.getBoundingClientRect(), panels.map((ref) => ref.current.getBoundingClientRect())) };

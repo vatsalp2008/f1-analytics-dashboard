@@ -1,4 +1,4 @@
-import { choose, expect, expectNoHorizontalOverflow, garage, inWindows, onPhone, reducedMotion, test } from './site';
+import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, onPhone, reducedMotion, test } from './site';
 
 const cards = (page) => page.getByRole('list', { name: /^\d{4} races/ }).getByRole('listitem');
 const clock = async (page) => { // the race clock, in seconds
@@ -20,18 +20,21 @@ async function watch(page, address) {
   await expect(page.locator('.race-view canvas')).toBeVisible();
 }
 
-/** At the top of the page, the links and controls that can't be pressed: something lies over them, or they're outside the window. */
-const covered = (page) => page.evaluate(() => {
+const SPOTS = [[0.5, 0.5], [0.12, 0.5], [0.88, 0.5], [0.5, 0.2], [0.5, 0.8]]; // across a button, and down it
+/** At the top of the page, the links and controls that can't be pressed everywhere: something lies over them, or they're outside the window. */
+const covered = (page) => page.evaluate((spots) => {
   window.scrollTo(0, 0); // Playwright may have scrolled to press a button, which takes a phone's top bar out of sight
   return [...document.querySelectorAll('.replay :is(a, button, select, input)')]
     .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest('.scroller, .pins'))
     .filter((e) => {
       const box = e.getBoundingClientRect();
-      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-      return !top || !(e.contains(top) || top.contains(e));
+      return spots.some(([across, down]) => {
+        const top = document.elementFromPoint(box.left + box.width * across, box.top + box.height * down);
+        return !top || !(e.contains(top) || top.contains(e));
+      });
     })
     .map((e) => e.getAttribute('aria-label') ?? e.textContent);
-});
+}, SPOTS);
 
 test('choose a race: both seasons, what your team did, and ways to narrow them down', async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
@@ -171,6 +174,7 @@ test('the whole page works from the keyboard', async ({ page }) => {
 
 test('on a phone, swiping up over the picture scrolls the page, and swiping sideways looks around', async ({ page, context }) => {
   test.skip(!onPhone(), 'no touch screen');
+  await insistOn(page, '3d');
   await choose(page, 'ferrari', 'LEC');
   await watch(page, '2026/9?t=1500');
   const free = page.getByRole('button', { name: 'Free look' });
@@ -208,6 +212,36 @@ test('without 3D there is a flat map, with the same controls', async ({ page }) 
   await pressed(page.getByRole('button', { name: 'Follow Norris' }));
 });
 
+test('a computer too slow for 3D gets the flat map, and the race still runs at its own speed', async ({ page }) => {
+  await page.addInitScript(() => { // about seven pictures a second
+    window.requestAnimationFrame = (draw) => setTimeout(() => draw(performance.now()), 150);
+    window.cancelAnimationFrame = (id) => clearTimeout(id);
+  });
+  await choose(page, 'ferrari', 'LEC');
+  await watch(page, '2026/9?t=1500');
+  if (reducedMotion()) await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await pressed(page.getByRole('button', { name: 'Flat map' }));
+  const [from, began] = [await clock(page), Date.now()];
+  await expect.poll(() => clock(page)).toBeGreaterThan(from + 40); // five seconds at 8x
+  const speed = (await clock(page) - from) / ((Date.now() - began) / 1000);
+  expect(speed).toBeGreaterThan(5);
+});
+
+test('the flat map, or 3D, stays chosen for the next race', async ({ page }) => {
+  await insistOn(page, '3d');
+  await watch(page, '2026/9');
+  const map = page.getByRole('button', { name: 'Flat map' });
+  await map.click();
+  await pressed(map);
+  await watch(page, '2025/8');
+  await pressed(map);
+  await map.click();
+  await expect(page.getByRole('button', { name: 'Free look' })).toBeVisible();
+  await watch(page, '2026/9');
+  await expect(page.getByRole('button', { name: 'Free look' })).toBeVisible();
+  await expect(map).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('at the end: the podium, and where to next', async ({ page }) => {
   await choose(page, 'ferrari', 'LEC');
   await watch(page, '2026/9?t=5262&driver=LEC');
@@ -235,6 +269,7 @@ test('a race that isn’t there, or doesn’t load, says so and offers a way on'
 });
 
 test('everything can be reached, on every size of screen', async ({ page }) => {
+  await insistOn(page, '3d'); // it has the most buttons
   await choose(page, 'astonmartin', 'ALO');
   await watch(page, '2026/6?t=5300'); // a long name, a safety car, and the note about its positions
   await page.getByRole('button', { name: 'Follow Alonso' }).click();
