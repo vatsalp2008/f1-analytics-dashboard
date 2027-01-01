@@ -1,9 +1,9 @@
-import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, story, test } from './site';
+import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, settled, story, test } from './site';
 
 const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
 
 /** Buttons and links drawn over something else in their tile, and anything that runs out of its tile. */
-const clashes = (page) => page.evaluate(() => {
+const clashes = (page) => settled(page).then(() => page.evaluate(() => {
   const found = [];
   for (const tile of document.querySelectorAll('.tile, .watch')) {
     const edge = tile.getBoundingClientRect();
@@ -21,7 +21,7 @@ const clashes = (page) => page.evaluate(() => {
     }
   }
   return found;
-});
+}));
 
 // The race on the big screen is a flat map, which is quicker to draw, except in the tests about it
 test.beforeEach(async ({ page }, { tags }) => { if (!tags.includes('@picture')) await insistOn(page, 'flat'); });

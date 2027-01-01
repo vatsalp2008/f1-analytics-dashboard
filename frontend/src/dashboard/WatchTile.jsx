@@ -80,7 +80,7 @@ function Screen({ player, showing, driver, name, accent, reduced, size }) {
       <div className="cameras" role="group" aria-label="Camera">
         <button type="button" className="key" aria-pressed={mode === 'track'} onClick={() => player.setMode('track')}>Whole track</button>
         <button type="button" className="key" aria-pressed={mode === 'follow'} onClick={() => player.setMode('follow')}>
-          {driver in model.index ? `Follow ${name}` : 'Follow the leader'}
+          Follow<span className="whom"> {driver in model.index ? name : 'the leader'}</span>
         </button>
       </div>
       <div className="deck">
