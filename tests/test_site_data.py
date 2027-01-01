@@ -53,6 +53,7 @@ def test_replay_matches_the_race(season, rnd):
     assert {c["code"] for c in d["cars"]} <= {r["code"] for r in race["result"]}
     assert [c["code"] for c in d["cars"] if c["finish"].isdigit()] == [r["code"] for r in race["result"] if r["finish"].isdigit()]
     assert race["laps"] == replay.lap_chart(d)
+    assert [c["code"] for c in d["cars"] if c.get("pitStart")] == [r["code"] for r in race["result"] if r["grid"] is None]
 
     # Every car crosses the line when the timing says it did, and has driven as many laps as it was given.
     lap_time, off, on_track = d["fastest"][2], [], []

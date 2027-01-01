@@ -33,7 +33,7 @@ function deed({ kind, pos, from, after, tyre, stopped, minutes, time, official }
     case 'lead': return `took the lead from ${other}`;
     case 'handed': return `led as ${other} pitted`;
     case 'inherited': return `took the lead as ${other} stopped`;
-    case 'grid': return `started ${ordinal(pos)}${after ? `, ${ordinal(after)} after a lap` : ''}`;
+    case 'grid': return `started ${pos ? ordinal(pos) : 'from the pit lane'}${after ? `, ${ordinal(after)} after a lap` : ''}`;
     case 'pit': return `${tyre ? `pitted for ${TYRES[tyre]} tyres` : 'made a pit stop'}${stopped ? `, ${stopped.toFixed(1)} s` : ''}`;
     case 'garage': return `spent ${minutes} minutes in the garage`;
     case 'fastest': return `set the fastest lap, ${lapTime(time)}`;
