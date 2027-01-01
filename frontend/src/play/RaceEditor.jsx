@@ -12,7 +12,8 @@ const STATES = { changed: ' (changed)', off: ' (left out)' };
 /**
  * One race as it finished in this version, to change: carry someone to another place with the mouse, or press them and
  * then the place, or use the arrow keys. Whoever is out goes back with one press. `carrying` is the code of who is being
- * carried, `hold` what that needs here, and `list` and `bin` are refs to where they can be let go.
+ * carried, `hold` what that needs here, and `list` and `bin` are refs to where they can be let go. `onChange` takes a
+ * function that makes the race's new order from what it is by now (null: it doesn't count), and returns the new one.
  */
 export default function RaceEditor({ book, version, race, circuits, mine, carrying, hold, list, bin, onPick, onChange, still }) {
   const { weekends, names, colors } = book;
@@ -32,18 +33,17 @@ export default function RaceEditor({ book, version, race, circuits, mine, carryi
     changedLast.current = null;
   });
 
-  const change = (next, code) => {
+  const change = (make, code) => {
     changedLast.current = code;
-    onChange(next);
+    const place = onChange(make).indexOf(code) + 1;
     setHeld({});
-    const place = next.indexOf(code) + 1;
     setSaid(place ? `${names[code]} is ${ordinal(place)}` : `${names[code]} is out of the race`);
   };
   const press = (code, place) => {
     if (up === code) setHeld({});
-    else if (up) change(moved(order, up, place < order.length ? place : null), up);
+    else if (up) change((now) => moved(now, up, place < order.length ? place : null), up);
     else if (order.includes(code)) setHeld({ race: race.id, code });
-    else change(putBack(order, [{ code, was: homeOf(race, code) }]), code);
+    else change((now) => putBack(now, [{ code, was: homeOf(race, code) }]), code);
   };
   const onKeyDown = (e, code, place) => {
     const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
@@ -51,9 +51,10 @@ export default function RaceEditor({ book, version, race, circuits, mine, carryi
     if (e.key === 'Escape') setHeld({});
     if ((!by && !out) || e.metaKey || e.ctrlKey || e.altKey || place >= order.length) return;
     e.preventDefault();
-    const to = place + by;
-    if (!out && (to < 0 || to >= order.length)) return;
-    change(moved(order, code, out ? null : to), code);
+    change((now) => {
+      const at = now.indexOf(code);
+      return at < 0 ? now : moved(now, code, out ? null : Math.min(now.length - 1, Math.max(0, at + by)));
+    }, code);
   };
   const label = (code, place) => {
     if (order && place < order.length) return up && up !== code ? `Put ${names[up]} ${ordinal(place + 1)}, where ${names[code]} is` : `${ordinal(place + 1)}: ${names[code]}${given[place] ? `, ${count(given[place], version.wins ? 'win' : 'point')}` : ''}`;
@@ -76,10 +77,10 @@ export default function RaceEditor({ book, version, race, circuits, mine, carryi
           </span>
         )}
         <span className="ways">
-          {up || carrying ? <button type="button" className="key" ref={bin} onClick={() => change(moved(order, up, null), up)}>Out of the race</button> : (
+          {up || carrying ? <button type="button" className="key" ref={bin} onClick={() => change((now) => moved(now, up, null), up)}>Out of the race</button> : (
             <>
-              {order && isChanged(version, race) && <button type="button" className="key" onClick={() => onChange(race.order)}>As it was</button>}
-              <button type="button" className="key" onClick={() => onChange(order ? null : race.order)}>{order ? 'Leave it out' : 'Put it back in'}</button>
+              {order && isChanged(version, race) && <button type="button" className="key" onClick={() => onChange(() => race.order)}>As it was</button>}
+              <button type="button" className="key" onClick={() => onChange((now) => (now ? null : race.order))}>{order ? 'Leave it out' : 'Put it back in'}</button>
             </>
           )}
         </span>

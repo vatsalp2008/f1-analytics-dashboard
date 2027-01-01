@@ -134,11 +134,16 @@ test('what if: from the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter'); // back where he was, which is how it was
   await expect(verdict(page)).toHaveText(OFFICIALLY);
   for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft']) await page.keyboard.press(key);
-  expect((await order(page)).slice(0, 3)).toEqual(['PIA', 'NOR', 'LEC']);
+  const ahead = (n) => expect.poll(async () => (await order(page)).slice(0, n));
+  await ahead(3).toEqual(['PIA', 'NOR', 'LEC']);
   await expect(card(page, 'NOR')).toBeFocused();
   await expect(page.getByText('Norris is 2nd')).toBeAttached(); // read out
+  const press = (...keys) => card(page, 'NOR').evaluate((el, all) => all.forEach((key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))), keys);
+  await press('ArrowRight', 'ArrowRight', 'ArrowLeft'); // faster than the page is drawn: they all count
+  await ahead(3).toEqual(['PIA', 'LEC', 'NOR']);
+  await expect(page.getByText('Norris is 3rd')).toBeAttached();
   await page.keyboard.press('Delete');
-  expect((await order(page)).slice(0, 2)).toEqual(['PIA', 'LEC']);
+  await ahead(2).toEqual(['PIA', 'LEC']);
 
   const chart = page.getByRole('slider', { name: 'Race' });
   await chart.focus();

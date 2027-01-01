@@ -39,12 +39,22 @@ function Calculator({ book, seasons, circuits, team, driver, bar, reduced }) {
   const [at, setAt] = useState(() => firstToShow(races, version, mine)); // the id of the race to change
   const race = races.find(({ id }) => id === at);
   const change = (next) => setQuery(toSearch(next, races), { replace: true, preventScrollReset: true });
+  /** The same season with the order of the race on show made into another by `make`: {version, order}. */
+  const rewritten = (from, make) => {
+    const order = make(orderIn(from, race));
+    return { version: changed(from, race, order), order };
+  };
+  /** Change the race on show. The page is drawn a moment after the address changes, so quick presses go on from the address. */
+  const rewrite = (make) => {
+    const next = rewritten(fromSearch(new URLSearchParams(window.location.search), races), make);
+    change(next.version);
+    return next.order;
+  };
 
   // While somebody is being carried over a race, the whole page shows what it would be like to let go there
   const [list, bin] = [useRef(null), useRef(null)];
-  const dropped = (code, place) => changed(version, race, letGo(orderIn(version, race), code, place));
-  const { carried, figure, hold } = useCarry((code, place) => change(dropped(code, place)), (e) => placeAt(list.current, bin.current, e));
-  const shown = carried ? dropped(carried.code, carried.over) : version;
+  const { carried, figure, hold } = useCarry((code, place) => rewrite((order) => letGo(order, code, place)), (e) => placeAt(list.current, bin.current, e));
+  const shown = carried ? rewritten(version, (order) => letGo(order, carried.code, carried.over)).version : version;
   const now = useMemo(() => (isOfficial(shown) ? official : championship(races, shown, official)), [official, races, shown]);
   const asked = questions.find((q) => sameVersion(q.version, shown));
   const says = verdict({ year, over, version: shown, now: now.drivers, official: official.drivers, names, took: tookFor(asked, names[subject]) });
@@ -91,7 +101,7 @@ function Calculator({ book, seasons, circuits, team, driver, bar, reduced }) {
           </div>
           <div className="boards">
             <SeasonChart book={book} version={shown} rows={now.drivers} settled={over && says.who ? settledAfter(races, shown, now) : null} mine={mine} at={race.round} circuits={circuits} onPick={(round) => setAt(String(round))} still={reduced} />
-            <RaceEditor book={book} version={shown} race={race} circuits={circuits} mine={mine} carrying={carried?.code ?? null} hold={hold} list={list} bin={bin} onPick={setAt} onChange={(order) => change(changed(version, race, order))} still={reduced} />
+            <RaceEditor book={book} version={shown} race={race} circuits={circuits} mine={mine} carrying={carried?.code ?? null} hold={hold} list={list} bin={bin} onPick={setAt} onChange={rewrite} still={reduced} />
             <Standing title="Drivers" unit={version.wins ? 'Wins' : 'Points'} rows={now.drivers} official={official.drivers} look={(id) => ({ faces: [id], name: names[id], color: colors[id] })} mine={mine} still={reduced} />
             <Standing title="Teams" unit={version.wins ? 'Wins' : 'Points'} rows={now.teams} official={official.teams} look={(id) => ({ faces: crews[id], name: teamLabel(id), color: colors[crews[id][0]] })} mine={[team?.data, ...(team?.was ?? [])].find((id) => id in crews)} still={reduced} />
           </div>
