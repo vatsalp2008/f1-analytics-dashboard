@@ -34,6 +34,12 @@ test('a first visit: pick a team, then a driver, then it’s their garage', asyn
   await expect(lanes).toHaveCount(11);
   await expect(lanes.first()).toHaveAttribute('aria-label', /Mercedes, 1st in 2026/);
   await expectNoHorizontalOverflow(page);
+  // Once they've slid in: wherever a team's lane is pressed, it opens that team, unless it's on the next one's car
+  await expect.poll(() => lanes.evaluateAll((all) => all.filter((lane) => {
+    const { left, top, width, height } = lane.getBoundingClientRect();
+    const spots = [0.05, 0.2, 0.4, 0.42, 0.5, 0.7, 0.95].flatMap((x) => [0.1, 0.3, 0.5, 0.9].map((y) => document.elementFromPoint(left + width * x, top + height * y)));
+    return spots.some((found) => found && found.closest('.lane') !== lane && !found.closest('.ride')); // below the window there's nothing to find
+  }).map((lane) => lane.getAttribute('aria-label')))).toEqual([]);
 
   await page.getByRole('link', { name: /^Red Bull/ }).click();
   await expect(page).toHaveURL(/\/start\/redbull$/);
