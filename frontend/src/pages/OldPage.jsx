@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import '../styles/rosso.css';
 
-/** Keeps the old look, and a way back, around the pages that haven't been rebuilt yet. */
+/** Keeps the old look, and a way back, around the race page until it's rebuilt. */
 export default function OldPage({ children }) {
   return (
     <div className="rosso">

@@ -1,7 +1,7 @@
 /*
-  The look the site had before the garage. Two pages still wear it until they're rebuilt: the
-  race page (pages/RaceFlow.jsx) and the telemetry page (pages/ReplayPage.jsx). Everything is
-  inside .rosso (see pages/OldPage.jsx), so none of it reaches the rest of the site.
+  The look the site had before the garage. The race page (pages/RaceFlow.jsx) still wears it until
+  it's rebuilt. Everything is inside .rosso (see pages/OldPage.jsx), so none of it reaches the rest
+  of the site.
 */
 .rosso {
   --bg: #0a0a0b;
@@ -23,21 +23,6 @@
   --font-display: Archivo, system-ui, sans-serif;
   --font-body: Archivo, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* names used by the telemetry screens */
-  --bg-color: var(--bg);
-  --card-bg: var(--bg-2);
-  --accent-red: var(--red);
-  --accent-red-hover: var(--red-hot);
-  --text-primary: var(--text);
-  --text-secondary: var(--muted);
-  --border-color: var(--line);
-  --success-green: #2dd4a7;
-  --elevated-tint: rgba(255, 255, 255, .06);
-  --elevated-tint-strong: rgba(255, 255, 255, .1);
-  --font-family: var(--font-body);
-  --transition-fast: .15s ease;
-  --transition-normal: .3s ease;
 
   min-height: 100vh; background: var(--bg); color: var(--text);
   img { max-width: 100%; }
@@ -207,11 +192,6 @@
   .pchart-key .k-mine::before { border-top-color: var(--yellow); }
   .status-msg { padding: 160px 0 120px; text-align: center; color: var(--muted); }
 
-  /* ── telemetry page ── */
-  .replay-shell { min-height: 100vh; padding: 96px var(--gut) 32px; display: flex; flex-direction: column; gap: 18px; }
-  .replay-note { color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 60em; }
-  .replay-note b { color: var(--yellow); font-weight: 500; }
-
   .star { font-style: normal; color: var(--yellow); margin-left: 4px; font-size: .95em; }
   .gslot.fav, .dchip.fav, .orow.fav { box-shadow: inset 0 0 0 1px var(--fav); }
   .orow.fav.mine { box-shadow: inset 0 0 0 1px rgba(255, 208, 0, .7), 0 0 0 1px var(--fav); }
@@ -237,12 +217,4 @@
     .steps-bar li button b { font-size: 7.5px; letter-spacing: .08em; }
     .steps-bar li button { padding: 12px 4px; }
   }
-
-  /* telemetry screens */
-  .racing-btn { background: var(--red); color: #fff; padding: .75rem 1.5rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; border-radius: 6px; }
-  .racing-btn:hover { background: var(--red-hot); }
-  .racing-btn:disabled { background: #3a3a40; color: #8a8a93; cursor: not-allowed; }
-  .glass-panel { background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 12px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-  .rise-in { opacity: 0; animation: riseIn .45s cubic-bezier(.22, 1, .36, 1) forwards; }
 }
-@keyframes riseIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
