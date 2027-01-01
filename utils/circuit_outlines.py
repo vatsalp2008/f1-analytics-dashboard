@@ -56,7 +56,7 @@ BY_OPENF1_NAME = {openf1: circuit_id for circuit_id, (_, _, openf1) in PLACES.it
 @lru_cache(maxsize=None)
 def fetch_geojson(circuit_id: str) -> dict:
     url = SOURCE_URL.format(id=circuit_id)
-    req = urllib.request.Request(url, headers={"User-Agent": "f1-analytics-dashboard/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "motorsport-stats/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 

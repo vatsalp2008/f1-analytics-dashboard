@@ -54,7 +54,7 @@ def _http() -> requests_cache.CachedSession:
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         _session = requests_cache.CachedSession(str(CACHE_PATH), backend="sqlite", expire_after=-1,
                                                 allowable_codes=(200,))
-        _session.headers["User-Agent"] = "f1-analytics-dashboard/1.0"
+        _session.headers["User-Agent"] = "motorsport-stats/1.0"
     return _session
 
 
@@ -95,7 +95,7 @@ def get_uncached(endpoint: str, params: dict) -> list[dict]:
     Takes a dict because OpenF1 filters are part of the name, e.g. {"date>": "2026-07-05T14:00:00"}.
     """
     with requests.Session() as http:
-        http.headers["User-Agent"] = "f1-analytics-dashboard/1.0"
+        http.headers["User-Agent"] = "motorsport-stats/1.0"
         return _request(http, endpoint, params, timeout=90)
 
 

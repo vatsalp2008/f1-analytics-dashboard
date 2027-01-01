@@ -31,7 +31,7 @@ def jolpica(path: str, table: str, rows: str) -> list[dict]:
     while offset < total:
         for attempt in range(5):
             r = requests.get(f"{JOLPICA}/{path}.json", params={"limit": PAGE, "offset": offset}, timeout=30,
-                             headers={"User-Agent": "f1-analytics-dashboard/1.0"})
+                             headers={"User-Agent": "motorsport-stats/1.0"})
             if r.status_code != 429:
                 break
             time.sleep(5 * (attempt + 1))
