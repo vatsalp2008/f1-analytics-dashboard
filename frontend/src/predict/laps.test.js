@@ -37,6 +37,14 @@ test('lap 0 is the grid after penalties, and those who stop go to the back in tu
   expect(officialOrder({ ...small, result: small.result.map((r) => ({ ...r, order: 5 - r.order })) }).order).toEqual(['DDD', 'CCC', 'BBB', 'AAA', 'EEE']);
 });
 
+test('someone without a finishing position comes last, and not first', () => {
+  const data = race(2026, 1);
+  const last = data.result.at(-1).code;
+  const result = [{ ...data.result.at(-1), order: null }, ...data.result.slice(0, -1)];
+  expect(officialOrder({ ...data, result }).order).toEqual(data.result.map((r) => r.code));
+  expect(officialOrder({ ...data, result }).order.at(-1)).toBe(last);
+});
+
 test('ten seconds or so go through a whole race: lights, every lap in turn, the flag', () => {
   for (const laps of [44, 58, 78]) {
     const end = raceLength(laps);

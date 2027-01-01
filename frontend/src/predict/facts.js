@@ -3,6 +3,9 @@ import { lastName, ordinal } from '../utils/format';
 import { evidence, gapScale } from './evidence';
 import { lapOrders, officialOrder, startOrder } from './laps';
 
+/** The race with everyone on its qualifying list: someone who set no time can be missing there, but race all the same. They go to the back. */
+export const withEveryone = (race) => ({ ...race, grid: [...new Set([...race.grid, ...race.modelOrder, ...race.result.map((r) => r.code)])] });
+
 /**
  * {rows, names, colors, clocked, timed, scale, laps, official}: a row a driver by code, as evidence() has it, with where
  * they really started and how they finished; whether there are qualifying times, and sectors; and who was where on every

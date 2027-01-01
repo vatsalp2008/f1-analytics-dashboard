@@ -34,12 +34,12 @@ export function lapOrders(race) {
   return orders;
 }
 
-/** The result as the stewards left it, in the same form. */
+/** The result as the stewards left it, in the same form. Someone without a position, such as a non-starter, comes last. */
 export function officialOrder(race) {
   const { result } = race;
   const absent = withdrawn(race);
   return {
-    order: [...[...result].sort((a, b) => a.order - b.order).map((r) => r.code), ...absent],
+    order: [...[...result].sort((a, b) => (a.order ?? 99) - (b.order ?? 99)).map((r) => r.code), ...absent],
     out: new Set([...result.filter((r) => !isClassified(r.finish)).map((r) => r.code), ...absent]),
   };
 }

@@ -134,12 +134,14 @@ def driver_summaries(races: list[dict]) -> dict:
         if race.get("status", "completed") != "completed":
             continue
         predicted = {code: i + 1 for i, code in enumerate(race["modelOrder"])}
+        # Until the qualifying stats are in, the order the prediction was made from says who qualified where
+        quali = race.get("quali") or {code: {"pos": i + 1} for i, code in enumerate(race["grid"])}
         for row in race["result"]:
             d = drivers.setdefault(row["code"], {
                 "name": row["name"], "team": row["team"], "color": row["color"], "number": row["number"], "rounds": [],
             })
             d.update(name=row["name"], team=row["team"], color=row["color"], number=row["number"])
-            d["rounds"].append({"round": race["round"], "team": row["team"], "quali": race.get("quali", {}).get(row["code"], {}).get("pos"),
+            d["rounds"].append({"round": race["round"], "team": row["team"], "quali": quali.get(row["code"], {}).get("pos"),
                                 "grid": row["grid"], "finish": row["finish"],
                                 "predicted": predicted.get(row["code"]), "points": row["points"]})
     for d in drivers.values():

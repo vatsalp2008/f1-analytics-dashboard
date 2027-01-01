@@ -6,13 +6,13 @@ import { useSyncExternalStore } from 'react';
  */
 export function stored(key, parse) {
   const change = `${key}-change`;
-  let unsaved = null; // where storage is blocked, it lasts until the page closes
+  let unsaved = null; // where storage is blocked or full, it lasts until the page closes
   let last = {};
 
   const read = () => {
     let raw = unsaved;
     try {
-      raw = window.localStorage.getItem(key) ?? unsaved;
+      raw ??= window.localStorage.getItem(key);
     } catch {
       /* storage is blocked */
     }

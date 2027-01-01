@@ -9,18 +9,22 @@ import { loadCircuits, loadRace, useLoaded } from '../utils/data-source';
 import { useReducedMotion } from '../utils/motion';
 import Call from './Call';
 import { callable, callId, isLocked, resumeAt, useCalls } from './calls';
+import { withEveryone } from './facts';
 import { useSeasons } from './useSeasons';
 import '../styles/screen.css';
 import '../styles/predict.css';
 
 const WALLS = ['podium', 'podiums', 'finish', 'score']; // what the stage makes room for, step by step
+const NONE = [];
 
-/** Any race of any season. Those already called have a tick. */
-function RacePicker({ seasons, id, onPick }) {
+/** Any race of any season, and always the one on show. Those already called have a tick. */
+function RacePicker({ seasons, race, id, onPick }) {
   const calls = useCalls();
+  const listed = seasons.some((s) => s.season === race.season && callable(s).some((r) => r.round === race.round));
   return (
     <span className="race-picker">
       <select aria-label="Race" value={id} onChange={(e) => onPick(e.target.value)}>
+        {!listed && <option value={id}>{race.short} {race.season}</option>}
         {seasons.map((s) => (
           <optgroup key={s.season} label={String(s.season)}>
             {callable(s).map((r) => {
@@ -44,25 +48,28 @@ export default function CallPage() {
   const reduced = useReducedMotion();
   const title = useArrivalFocus();
   const calls = useCalls();
-  const seasons = useSeasons();
+  const loaded = useSeasons();
+  const seasons = loaded ?? NONE; // without them a race can still be called, only not compared with the races before it
   const circuits = useLoaded(loadCircuits, 'circuits');
   const id = callId(season, Number(round));
-  const race = useLoaded(() => loadRace(season, round), id);
+  const race = useLoaded(() => loadRace(season, round).then(withEveryone), id);
   const circuit = circuits?.[race?.circuitId];
   const [at, setAt] = useState({}); // the step last gone to, and in which race
-  const step = at.id === id ? Math.min(at.step, calls[id]?.step ?? 0) : resumeAt(calls[id]); // never past the call itself, should another tab start it again
+  const steps = race?.status === 'predicted' ? 2 : WALLS.length;
+  // Never past the call itself, should another tab start it again, nor past what there is to see
+  const step = Math.min(at.id === id ? Math.min(at.step, calls[id]?.step ?? 0) : resumeAt(calls[id]), steps - 1);
 
   useEffect(() => { document.title = race ? `Call the ${race.short} ${race.season} · F1 Analytics` : 'Call the podium · F1 Analytics'; }, [race]);
   useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', team?.wall[1] ?? '#08090b'); }, [team]);
-  const ready = race && seasons;
-  const failed = race === null || seasons === null;
+  const ready = race && loaded !== undefined;
+  const failed = race === null;
   return (
     <div className="predict" style={themeVars(team)}>
       <Stage team={team} name={circuit?.short ?? ''} view={WALLS[step]} />
       <header className="bar">
         <Link className="brand wide" to="/" aria-label="F1 Analytics, home">F1<span> Analytics</span></Link>
         <h1 className="visually-hidden" tabIndex={-1} ref={title}>{race ? `Call the podium: ${race.name} ${race.season}` : 'Call the podium'}</h1>
-        {ready && <RacePicker seasons={seasons} id={id} onPick={(to) => navigate(`/predict/${to}`)} />}
+        {ready && <RacePicker seasons={seasons} race={race} id={id} onPick={(to) => navigate(`/predict/${to}`)} />}
         <span className="sp" />
         <Link className="pill" to={`/predict/${season}`} aria-label="All races"><Grid /><span>All races</span></Link>
       </header>

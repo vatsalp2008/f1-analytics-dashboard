@@ -1,5 +1,5 @@
 import { readData } from '../testing/data';
-import { boldest, raceFacts, startOf } from './facts';
+import { boldest, raceFacts, startOf, withEveryone } from './facts';
 
 const seasons = [2025, 2026].map((year) => readData(`${year}/season.json`));
 const race = (season, round) => readData(`${season}/races/R${String(round).padStart(2, '0')}.json`);
@@ -39,6 +39,17 @@ test('right after qualifying or a race, what isn’t in yet is left out', () => 
     expect(whole.clocked).toBe(true);
     expect(raceFacts({ ...r, quali: undefined }, seasons)).toMatchObject({ clocked: false, timed: false });
   }
+});
+
+test('someone who raced but is missing from the qualifying list goes to the back of it', () => {
+  const real = race(2026, 1); // Verstappen set no time in Australia, and finished sixth
+  expect(withEveryone(real)).toEqual(real);
+  const without = (codes) => codes.filter((code) => code !== 'VER');
+  const all = withEveryone({ ...real, grid: without(real.grid), modelOrder: without(real.modelOrder) });
+  expect(all.grid).toEqual([...without(real.grid), 'VER']);
+  const { rows, names, official, laps } = raceFacts(all, seasons);
+  expect(rows.VER).toMatchObject({ name: 'Max Verstappen', place: 22, time: null, finish: '6' });
+  for (const { order } of [official, ...laps]) expect(order.every((code) => rows[code] && names[code])).toBe(true);
 });
 
 describe('boldest', () => {
