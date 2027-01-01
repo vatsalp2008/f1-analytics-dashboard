@@ -218,12 +218,22 @@
   }
 
   /* ── lap by lap ── */
-  .laps { flex: 1 1 0; min-height: 190px; max-height: 410px; display: flex; flex-direction: column; padding: 12px 14px 8px; }
+  .laps { container: laps / inline-size; flex: 1 1 0; min-height: 190px; max-height: 410px; display: flex; flex-direction: column; padding: 12px 14px 8px; }
   .laps figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 8px; font-size: 14px; }
   .laps h3 { font-size: 15px; }
-  .laps figcaption p { color: rgba(255, 255, 255, .84); font-variant-numeric: tabular-nums; }
+  .laps figcaption p { display: flex; gap: 10px; overflow: hidden; white-space: nowrap; color: rgba(255, 255, 255, .84); font-variant-numeric: tabular-nums; } /* always one line: the chart mustn't move under a finger */
   .laps figcaption b { color: #fff; }
-  .plot { flex: 1; position: relative; min-height: 0; cursor: crosshair; }
+  @container laps (max-width: 559.98px) {
+    .laps .full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .laps .code { display: inline; }
+  }
+  @container laps (max-width: 399.98px) {
+    .laps figcaption p { flex-basis: 100%; }
+  }
+  @container laps (max-width: 309.98px) {
+    .laps figcaption .near { display: none; }
+  }
+  .plot { flex: 1; position: relative; min-height: 0; cursor: crosshair; touch-action: pan-y; }
   .plot svg { position: absolute; left: 0; top: 0; overflow: visible; }
   .plot text { fill: rgba(255, 255, 255, .74); font-size: 12px; font-variant-numeric: tabular-nums; }
   .plot .top3 { fill: color-mix(in srgb, var(--prim) 15%, transparent); }
@@ -236,6 +246,9 @@
   .plot .spot { fill: var(--prim); stroke: #0b0c0f; stroke-width: 2; }
   .plot .lines { animation: unroll 1.3s var(--ease); }
   .plot input { position: absolute; top: 0; height: 100%; margin: 0; opacity: 0; cursor: crosshair; touch-action: pan-y; }
+  @media (pointer: coarse) {
+    .plot input { pointer-events: none; } /* the chart follows a finger itself: an iPhone wants its sliders taken by the thumb, and this one has none to see */
+  }
   .plot:has(input:focus-visible) { outline: 3px solid var(--prim); outline-offset: 2px; border-radius: 8px; }
 
   /* ── the steps, and the way on ── */

@@ -2,18 +2,22 @@ import { useMemo, useRef, useState } from 'react';
 import { ordinal } from '../utils/format';
 import { useSize } from '../utils/useSize';
 import { apart, linesOf } from './chart';
+import Name from './Name';
 
 const [TOP, RIGHT, BOTTOM, LEFT] = [8, 42, 24, 24];
 const LINE = 12.5; // pixels a label needs
+const ALONG = 5; // pixels a finger moves sideways before the chart follows it
 
 /**
  * Everyone's place on every lap, with the visitor's three picks standing out. Moving along it, or
- * its slider, asks for a lap: `lap` is the one on show, null for the result.
+ * its slider, asks for a lap: `lap` is the one on show, null for the result. The mouse takes it along when it
+ * leaves, but what a finger chose stays: on a phone, the order on that lap is further down the page.
  */
 export default function LapChart({ orders, picks, names, lap, onLap }) {
   const box = useRef(null);
   const { width, height } = useSize(box);
-  const [near, setNear] = useState(null); // the driver whose line the mouse is on
+  const [near, setNear] = useState(null); // the driver whose line is being pointed at
+  const finger = useRef(null); // where one came down, until it moves along the chart: it may be scrolling the page instead
   const laps = orders.length - 1;
   const cars = orders[0].order.length;
   const step = (height - TOP - BOTTOM) / (cars - 1); // from one place to the next
@@ -31,27 +35,43 @@ export default function LapChart({ orders, picks, names, lap, onLap }) {
   const heights = apart(labelled.map((code) => y(end.order.indexOf(code) + 1)), step < LINE ? LINE : 0, y(cars));
 
   const point = (e) => {
-    if (e.pointerType === 'touch') return;
     const { left, top } = box.current.getBoundingClientRect();
     const on = Math.min(laps, Math.max(0, Math.round(((e.clientX - left - LEFT) / (width - LEFT - RIGHT)) * laps)));
     const code = orders[on].order[Math.round((e.clientY - top - TOP) / step)];
     onLap(on === laps ? null : on);
     setNear(code && !orders[on].out.has(code) ? code : null);
   };
+  const follow = (e) => {
+    if (e.pointerType === 'touch' && finger.current) {
+      const along = Math.abs(e.clientX - finger.current.x);
+      if (along < ALONG || along < Math.abs(e.clientY - finger.current.y)) return;
+      finger.current = null;
+    }
+    point(e);
+  };
   const leave = () => {
     onLap(null);
     setNear(null);
   };
-  const say = (code) => `${names[code]} ${running(code) ? ordinal(placeOf(code)) : 'out'}`;
-  const reading = `${at ? `Lap ${at}` : 'On the grid'}: ${picks.map(say).join(', ')}`;
+  const how = (code) => (running(code) ? ordinal(placeOf(code)) : 'out');
+  const reading = `${at ? `Lap ${at}` : 'On the grid'}: ${picks.map((code) => `${names[code]} ${how(code)}`).join(', ')}`;
   const ticks = Array.from({ length: Math.floor(laps / 10) + 1 }, (_, i) => i * 10).filter((n) => laps - n > 4);
   return (
     <figure className="panel laps">
       <figcaption>
         <h3>Lap by lap</h3>
-        <p>{lap === null ? 'Move along the chart to see any lap' : <><b>{at ? `Lap ${at}` : 'Grid'}</b> {(near && !picks.includes(near) ? [...picks, near] : picks).map(say).join(', ')}</>}</p>
+        {lap === null ? <p>Move along the chart to see any lap</p> : (
+          <p>
+            <b>{at ? `Lap ${at}` : 'Grid'}</b>
+            {picks.map((code) => <span key={code}><Name code={code} names={names} /> {how(code)}</span>)}
+            {near && !picks.includes(near) && <span className="near"><Name code={near} names={names} /> {how(near)}</span>}
+          </p>
+        )}
       </figcaption>
-      <div className="plot" ref={box} onPointerMove={point} onPointerLeave={leave}>
+      <div
+        className="plot" ref={box} onPointerDown={(e) => { finger.current = { x: e.clientX, y: e.clientY }; }} onPointerMove={follow} onPointerUp={point}
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') leave(); }}
+      >
         {width > 0 && (
           <svg width={width} height={height} aria-hidden="true">
             <rect className="top3" x={LEFT} y={y(0.5)} width={width - LEFT - RIGHT} height={step * 3} rx="4" />
