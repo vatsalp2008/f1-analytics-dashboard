@@ -61,7 +61,7 @@ export default function Dashboard({ team, driver, facts, reduced, arriving }) {
         <div className="low">
           <PodiumTile facts={facts} day={day} />
           <CalculatorTile season={facts?.season} driver={driver} reduced={reduced} />
-          <DailyTile key={day} circuits={circuits} day={day} />
+          <DailyTile day={day} />
         </div>
         <div className="mid">
           <NextRaceTile calendar={calendar} circuits={circuits} />

@@ -183,7 +183,7 @@ class InventedRace:
 
     def write_site_data(self, folder: Path) -> None:
         """The race file and season list that the exporter reads."""
-        result = [{"code": self.codes[n - 1], "name": f"Driver {n}", "team": "Test", "color": "#123456",
+        result = [{"code": self.codes[n - 1], "name": f"Driver {n}", "team": "Test", "color": "#123456", "grid": self.numbers.index(n) + 1,
                    "finish": "DNF" if self.drives[n].breaks_down else str(i + 1)} for i, n in enumerate(self.classified)]
         race = {"season": self.season, "round": 1, "name": "Invented Grand Prix", "circuitId": "nowhere", "date": f"{self.season}-07-05", "status": "completed", "result": result}
         path = folder / str(self.season) / "races" / "R01.json"

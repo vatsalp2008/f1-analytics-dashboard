@@ -1,5 +1,5 @@
 import { readData } from '../testing/data';
-import { better, closestFirst, figures, racesOf, WAYS } from './season';
+import { better, closestFirst, figures, racesOf, sideBySide, WAYS } from './season';
 
 const seasons = Object.fromEntries([2025, 2026].map((year) => [year, readData(`${year}/season.json`)]));
 const calls = {
@@ -29,6 +29,15 @@ test('ways to narrow the table down', () => {
   const rows = racesOf(seasons[2026], calls);
   const kept = Object.fromEntries(WAYS.map(({ id, keep }) => [id, rows.filter(keep).length]));
   expect(kept).toEqual({ beat: 6, mine: 2 });
+});
+
+test('two seasons go side by side: this one and the one before', () => {
+  const years = (year, all = [2028, 2027, 2026, 2025]) => sideBySide(all.map((y) => ({ year: y })), year).map((s) => s.year);
+  expect(years(2028)).toEqual([2028, 2027]);
+  expect(years(2026)).toEqual([2026, 2025]);
+  expect(years(2025)).toEqual([2026, 2025]); // the oldest, beside the one after
+  expect(years(2029)).toEqual([2028, 2027]); // before its first race
+  expect(years(2025, [2025])).toEqual([2025]);
 });
 
 describe('figures', () => {

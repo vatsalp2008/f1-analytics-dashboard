@@ -350,6 +350,20 @@ def test_details_can_be_rebuilt_without_the_positions(tmp_path, monkeypatch):
     assert Exported(tmp_path, first.race).d == first.d
 
 
+def test_a_start_from_the_pit_lane_is_marked_and_leaves_the_order_alone(tmp_path, monkeypatch):
+    """In Las Vegas in 2026 the feed still had Lawson 7th at lights out. That slot stayed empty, so nobody moves up."""
+    first = export(tmp_path, monkeypatch)
+    assert not any("pitStart" in c for c in first.d["cars"])
+    site = tmp_path / "2026" / "races" / "R01.json"
+    race = json.loads(site.read_text())
+    race["result"][2]["grid"] = None
+    site.write_text(json.dumps(race))
+    ex.export_race(2026, 1, tmp_path, force=False, details_only=True)
+    now = Exported(tmp_path, first.race).d
+    assert [c["code"] for c in now["cars"] if c.get("pitStart")] == [race["result"][2]["code"]]
+    assert now["grid"] == first.d["grid"]
+
+
 def test_the_index_lists_every_race_and_the_moments_worth_watching(tmp_path, monkeypatch):
     shown = export(tmp_path, monkeypatch, borrow=True)
     ex.write_index(tmp_path)

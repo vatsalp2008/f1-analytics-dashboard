@@ -13,10 +13,10 @@ import Board from './Board';
 import { callId, heartCall, nextToCall, NO_CALL, putOn, saveCall, takeOff, useCalls } from './calls';
 import { boldest, raceFacts, startOf } from './facts';
 import LapChart from './LapChart';
-import Name from './Name';
-import Podium from './Podium';
+import Name from '../components/Name';
+import Podium from '../components/Podium';
 import Scores from './Scores';
-import { useCarry } from './useCarry';
+import { useCarry } from '../utils/useCarry';
 import { useRaceClock } from './useRaceClock';
 import { afterwards, agreement, verdict } from './words';
 
@@ -166,7 +166,7 @@ export default function Call({ race, seasons, team, driver, step, onStep, reduce
           <div className="podiums">
             {step <= MODEL && (
               <div className="place mine">
-                <Podium label="Your podium" tone="mine" places={pick} names={names} armed={carried?.over ? Number(carried.over) : armed} maybe={carried?.code ?? (pick.includes(maybe) ? null : maybe)} onPress={choosing ? pressStep : undefined} />
+                <Podium label="Your podium" tone="mine" places={pick} names={names} armed={carried?.over ?? armed} maybe={carried?.code ?? (pick.includes(maybe) ? null : maybe)} onPress={choosing ? pressStep : undefined} />
                 {step === MODEL && <p className="whose">You</p>}
               </div>
             )}

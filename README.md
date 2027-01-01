@@ -4,9 +4,9 @@
 · Live site: **https://vatsalp2008.github.io/f1-analytics-dashboard/**
 
 Pick your Formula 1 team and your driver, and the site turns into their garage: every race of 2025 and 2026 in 3D,
-podiums to call against a machine-learning model, the title race under other rules, the news and the countdown to the
-next session. Behind it are a race predictor, tested on every Grand Prix of both seasons and published live after
-qualifying, and the car positions of all 47 races, packed small enough to be plain files.
+podiums to call against a machine-learning model, a season to rewrite race by race, a puzzle a day, the news and the
+countdown to the next session. Behind it are a race predictor, tested on every Grand Prix of both seasons and published
+live after qualifying, and the car positions of all 47 races, packed small enough to be plain files.
 
 > Unofficial fan project. Not affiliated with, endorsed by or connected to Formula 1, the FIA or any team.
 
@@ -19,8 +19,8 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
     order, gaps, flags and safety cars. Browsers without 3D, and slow devices, get a flat map
   - *call the podium*: a different race each day that you haven't called yet, or the next one once it has qualified,
     and how you're doing against the model
-  - *title calculator*: the championship without sprints, or counting only the second half of the season
-  - *daily challenge*: name the circuit from its outline, a new one each day
+  - *title calculator*: the top of the table as it finished, if only wins counted, or over the second half of the season
+  - *daily challenge*: today's puzzle, how many tries you have left, and your streak
   - the next session in your own time with a forecast in race week, the news, your driver's season against their
     team-mate, and their best moments, each of which plays on the big screen
 - **A page for watching each race**, filling the window:
@@ -41,6 +41,19 @@ qualifying, and the car positions of all 47 races, packed small enough to be pla
     there you can watch the race. One that hasn't been run yet waits at the model's call, with its start time and forecast
 - **You against the model**: your score over every race you've called, each race of a season with how close the model
   came and how close copying qualifying did, and a straight answer to "how good is the model?"
+- **What if…?**, the title calculator: change any race of a season, and the drivers' and teams' championships are
+  counted again, by the official points and tie-breaks:
+  - *one press for the big questions*: what if your driver had finished every race? If they had won the title (the page
+    gives them just enough wins)? If nobody had been disqualified, or there had been no sprints?
+  - *or change a race yourself*: carry a driver to another place, press one who retired to put them back where they
+    were running, or leave the race out. While you hold a driver, the page shows the title as it would be if you let go
+  - *the season as a chart*: everyone's distance to the leader after each race, with the one that settled it marked
+  - your version is in the address, so the link you copy opens it for anyone
+- **A daily challenge**: one puzzle a day, the same for everyone, and five tries. In turn it's a circuit from its
+  outline, a driver from their results, a race from its lap chart, or a podium from the starting grid. Each miss lights
+  a red light and tells you something: how far away the circuit is and in which direction, whether the race came earlier
+  or later, which step of the podium is right. Your streak stays on your device and the result you can copy gives nothing
+  away. Every earlier puzzle is still there to play, and stays what it was: a season's races only join in once it's over
 - **The model** (`utils/predictor.py`): per race, a gradient-boosted regressor (scikit-learn GBM or XGBoost)
   over 16 inputs — qualifying time and position, season average, recent form, momentum, sprint result,
   consistency, reliability, championship points, a track-specialist rating, start-position advantage and
@@ -159,7 +172,7 @@ python3 -m venv f1env
 npm run install-all                       # Python deps + both npm installs
 f1env/bin/python -m pip install -r requirements-dev.txt
 
-f1env/bin/python -I scripts/fetch_driver_photos.py  # a face and a cut-out for every driver -> frontend/public/img/drivers
+f1env/bin/python -I scripts/fetch_driver_photos.py  # every driver, cut out, in two sizes -> frontend/public/img/drivers (macOS 14+)
 f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> frontend/public/img/teams (macOS 14+)
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
 f1env/bin/python scripts/export_site_data.py --season 2026
@@ -184,11 +197,12 @@ The legacy desktop replay GUI needs two more packages: `pip install -r requireme
 f1env/bin/python -m pytest -q             # scoring, season metrics, exporters, replay repair, and the published data:
                                           # every race replays, results add up to the official standings
 npm test --prefix frontend                # replays against Python's values, best moments, the title calculator against
-                                          # the official table, text contrast in all 11 team themes, news, scoring
+                                          # both official tables, the daily puzzles, text contrast in all 11 team
+                                          # themes, news, scoring
 npm run lint --prefix frontend
 npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, then picks a team, opens a race at a
-                                          # moment, calls a podium... (desktop, phone, reduced motion); locally uses
-                                          # your Google Chrome
+                                          # moment, calls a podium, rewrites a season, solves the puzzles... (desktop,
+                                          # phone, reduced motion); locally uses your Google Chrome
 ```
 
 ### Continuous integration and deployment
@@ -218,7 +232,7 @@ utils/              predictor, backtest, circuits (per-circuit tuning, configs f
                     positions (repairs the car position feed), replay (packs it, and tells the race's story),
                     season extras (qualifying, sprints, standings)
 scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
-                    fetch_driver_photos.py, fetch_team_photos.py, *.swift (face finding, cut-outs)
+                    fetch_driver_photos.py, fetch_team_photos.py, cutout.swift
 backend/            the earlier site's FastAPI server. The exporter still uses its calendar and prediction code
 frontend/src/       garage/ (choosing a team, a driver or a race, and the backdrop), dashboard/ (a file per panel),
                     watch/ (a race's own page), replay/ (reads and draws races), predict/ (calling a race, and you
@@ -242,7 +256,7 @@ desktop/            legacy Arcade replay GUI
 - Photos: Wikimedia Commons, CC BY / CC BY-SA. The site's credits page (`/credits`) names every author and licence,
   from the `credits.json` files in `frontend/public/img/drivers` and `teams`
 - Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
-  CC0, cropped around the face with Apple's Vision framework
+  CC0, cut out of their backgrounds with Apple's Vision framework
 - Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds
 - News: [BBC Sport](https://www.bbc.co.uk/sport/formula1)'s RSS feed, whole and in its own order
 - Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License

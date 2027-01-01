@@ -30,12 +30,15 @@
 .tile h3 { font-size: 14px; font-weight: 600; color: var(--acc); }
 .tile .link, .legal .link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, .5); }
 .tile .link:hover, .legal .link:hover { text-decoration-color: currentColor; }
+.tile h2 a::after { content: ""; position: absolute; inset: 0; z-index: 1; } /* the whole tile leads there */
+.tile h2 a:focus-visible { outline: none; }
+.tile h2 a:focus-visible::after { outline: 3px solid var(--prim); outline-offset: -3px; border-radius: 18px; }
 .grow { flex: 1; display: flex; flex-direction: column; }
 .grow .scroller { flex: 1; min-height: 0; margin-right: -9px; padding-right: 9px; }
 .scroller { overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .35) transparent; }
 .scroller:focus-visible { outline-offset: -3px; }
 
-.chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.chips { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
 .chip { padding: 3px 8px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .28); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s; }
 .chip:hover:not([aria-disabled="true"]) { background: rgba(255, 255, 255, .16); }
 .chip[aria-pressed="true"], .chip.right { background: var(--prim); color: var(--ink); border-color: var(--prim); }
@@ -95,9 +98,6 @@
 /* ── call the podium ── */
 .podium-tile { container: podium / inline-size; display: grid; grid-template: auto auto minmax(0, 1fr) auto / auto minmax(0, 1fr); column-gap: 14px; }
 .podium-tile h2, .podium-tile p { grid-column: 1 / -1; }
-.podium-tile h2 a::after { content: ""; position: absolute; inset: 0; z-index: 1; } /* the whole tile leads there */
-.podium-tile h2 a:focus-visible { outline: none; }
-.podium-tile h2 a:focus-visible::after { outline: 3px solid var(--prim); outline-offset: -3px; border-radius: 18px; }
 .podium-tile p { font-size: 13.5px; line-height: 1.35; margin-bottom: 6px; }
 .podium-tile p:last-child { margin: 7px 0 0; }
 .podium-tile p .link { position: relative; z-index: 2; }
@@ -128,8 +128,9 @@
 .calc li.mine b { color: var(--acc); }
 .daily-tile { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .daily-tile p { font-size: 14px; line-height: 1.35; }
-.mystery { position: relative; min-height: 0; }
-.mystery svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.daily-tile .picture { position: absolute; inset: 0; }
+.daily-tile .lights { margin-right: 8px; vertical-align: -1px; }
+.mystery { position: relative; min-height: 0; margin-bottom: 8px; }
 
 /* ── next race and news ── */
 .where { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
@@ -193,6 +194,14 @@
   .chip { padding: 6px 12px; font-size: 14px; }
   .mid, .side { max-height: none; }
   .grow { max-height: 440px; }
+}
+@media (max-width: 620px) { /* with a way home, the name gets shorter */
+  .bar[data-home] { gap: 10px; }
+  .bar[data-home] .brand span { display: none; }
+}
+@media (max-width: 400px) {
+  .bar[data-home] .me { padding: 5px; }
+  .bar[data-home] .me > span:last-child { display: none; }
 }
 @media (max-width: 359.98px) {
   .dash .bar .brand span { display: none; } /* the longest names need the room */

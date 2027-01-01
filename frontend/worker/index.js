@@ -48,7 +48,7 @@ export function readGuardian(answer) {
 /** {stories}, or null if they can't be had. */
 async function ask(url, read) {
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'f1-analytics-dashboard/1.0' }, signal: AbortSignal.timeout(WAIT) });
+    const res = await fetch(url, { headers: { 'User-Agent': 'news-reader/1.0' }, signal: AbortSignal.timeout(WAIT) });
     if (!res.ok) return null;
     const stories = await read(res);
     return stories.length ? { stories } : null;

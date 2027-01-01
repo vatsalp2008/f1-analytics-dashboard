@@ -5,7 +5,7 @@ import { howLong } from './facts';
 /** The brand, the next race, a way `home` to the dashboard from elsewhere, and whose garage this is. */
 export default function TopBar({ team, driver, name, next, place, now, home = false }) {
   return (
-    <header className="bar">
+    <header className="bar" data-home={home || undefined}>
       <Link className="brand wide" to="/" aria-label="F1 Analytics, home">F1<span> Analytics</span></Link>
       <span className="sp" />
       {next && <span className="next">{place} <b>{next.live ? 'on now' : `in ${howLong(Date.parse(next.session.start) - now)}`}</b></span>}

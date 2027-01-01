@@ -32,7 +32,7 @@ describe.each(TEAMS)('$name', (team) => {
     expect(team.drivers).toHaveLength(2);
     for (const code of team.drivers) {
       expect(drivers[code].team, code).toBe(team.data);
-      for (const file of [`teams/${code}.webp`, `teams/${code}-sm.webp`, `drivers/${code}-bust.webp`]) {
+      for (const file of [`teams/${code}.webp`, `teams/${code}-sm.webp`, `drivers/${code}-bust.webp`, `drivers/${code}-sm.webp`]) {
         expect(existsSync(new URL(`../public/img/${file}`, import.meta.url)), file).toBe(true);
       }
     }

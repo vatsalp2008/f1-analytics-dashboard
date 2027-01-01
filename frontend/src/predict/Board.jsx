@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import Moved from '../components/Moved';
 import { teamLabel } from '../teams';
 import { lapTime, lastName, ordinal } from '../utils/format';
 import { useSliding } from '../utils/useSliding';
@@ -28,9 +29,6 @@ const Recent = ({ finishes, none }) => (
     {none ? null : finishes.length ? finishes.map((finish, i) => <i key={i} data-top={Number(finish) <= 3 || undefined}>{Number(finish) ? finish : 'Out'}</i>) : <i>–</i>}
   </span>
 );
-
-/** Up or down so many places. */
-const Moved = ({ by }) => <span className="moved" data-way={by > 0 ? 'up' : by < 0 ? 'down' : undefined}>{by ? <><span aria-hidden="true">{by > 0 ? '▲' : '▼'}</span><span className="visually-hidden">{by > 0 ? 'up' : 'down'} </span>{Math.abs(by)}</> : '–'}</span>;
 
 /** Which step someone's podium had a driver on, and whether that came true: 'exact', or 'podium' for another step. */
 const Called = ({ who, step, outcome }) => (

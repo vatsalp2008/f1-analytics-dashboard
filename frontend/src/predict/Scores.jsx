@@ -1,6 +1,6 @@
 import { count } from '../utils/format';
 import { podiumBreakdown } from '../utils/podium-score';
-import Name from './Name';
+import Name from '../components/Name';
 
 const WHO = [['you', 'You'], ['model', 'The model'], ['quali', 'Qualifying']];
 

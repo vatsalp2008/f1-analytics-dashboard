@@ -64,6 +64,11 @@ describe('a driver’s own race', () => {
     ]);
   });
 
+  it('knows a start from the pit lane, and that the slot stayed empty', () => {
+    expect(told('2026/R21', 'LAW')[0]).toBe('1: Started from the pit lane, 21st after a lap');
+    expect(told('2026/R21', 'GAS')[0]).toMatch(/Started 8th/);
+  });
+
   it('joins places lost one after another, and two cars swapping places', () => {
     const story = told('2026/R19', 'HAD');
     expect(story).toContain('1: Fell from 5th to 22nd');

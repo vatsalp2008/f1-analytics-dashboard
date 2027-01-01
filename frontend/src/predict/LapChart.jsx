@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ordinal } from '../utils/format';
 import { useSize } from '../utils/useSize';
 import { apart, linesOf } from './chart';
-import Name from './Name';
+import Name from '../components/Name';
 
 const [TOP, RIGHT, BOTTOM, LEFT] = [8, 42, 24, 24];
 const LINE = 12.5; // pixels a label needs

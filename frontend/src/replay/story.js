@@ -81,13 +81,13 @@ export function raceStory(model) {
   return inOrder(list, (t) => model.leaderLapAt(t));
 }
 
-/** The same for one car: its start, passes either way, pit stops and how it ended. */
+/** The same for one car: its start (from no place if that was the pit lane), passes either way, pit stops and how it ended. */
 export function driverStory(model, car) {
   const { passes, grid, fastest, flag } = model.story;
-  const { out } = model.cars[car];
+  const { out, pitStart } = model.cars[car];
   if (out === 0) return [{ t: 0, kind: 'absent', car, lap: 1 }]; // it never left the pits
   const firstLap = model.laps[car][1];
-  const list = [{ t: 0, kind: 'grid', car, pos: grid.indexOf(car) + 1, after: firstLap && (out === null || out > firstLap) ? placeAt(model, car, firstLap + 2) : null }];
+  const list = [{ t: 0, kind: 'grid', car, pos: pitStart ? null : grid.indexOf(car) + 1, after: firstLap && (out === null || out > firstLap) ? placeAt(model, car, firstLap + 2) : null }];
   list.push(...joinRuns(model, joinFights(passes.filter(([, a, b]) => a === car || b === car).map(([t, a, b]) => (
     { t, kind: a === car ? 'pass' : 'passed', car, other: a === car ? b : a, pos: placeAt(model, car, t + 0.05) }
   )))));

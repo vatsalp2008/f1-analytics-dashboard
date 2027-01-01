@@ -1,0 +1,39 @@
+/* What a daily puzzle shows, from play/DailyPicture.jsx: an outline in neon, a season as beams of light, a race as lines, or a podium. It fills whatever it's put in. */
+.picture { position: relative; container: picture / size; min-width: 0; min-height: 0; }
+
+.neon .outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.neon .outline path { stroke: #fff; stroke-width: 4.5; animation-duration: 2.6s; filter: drop-shadow(0 0 3px var(--acc)) drop-shadow(0 0 12px color-mix(in srgb, var(--pool) 90%, #fff)); }
+.on-stand .rostrum { position: absolute; left: 50%; bottom: 0; width: min(100cqw, 100cqh / .68); transform: translateX(-50%); }
+
+.beams figcaption { position: absolute; right: 0; top: 2px; font-size: 15px; line-height: 1.4; color: rgba(255, 255, 255, .88); }
+.beams ol { position: absolute; inset: 52px 0 0; display: flex; }
+.beams li { position: relative; flex: 1; min-width: 0; }
+.beams li i { position: absolute; left: 12%; right: 12%; bottom: 0; height: calc(var(--h) * 100%); border-top: 3px solid color-mix(in srgb, var(--c) 82%, #fff); border-radius: 2px 2px 0 0; background: linear-gradient(0deg, transparent 2%, color-mix(in srgb, var(--c) 46%, transparent)); font-style: normal; animation: shine .9s var(--ease) backwards; }
+.beams li[data-out] i { border-top-color: transparent; }
+.beams li b { position: absolute; left: 50%; bottom: 100%; padding-bottom: 7px; transform: translateX(-50%); font-size: min(15px, 3.9cqw); font-weight: 700; font-stretch: 84%; line-height: 1; font-variant-numeric: tabular-nums; }
+.beams li[data-top] b { color: var(--acc); font-weight: 900; }
+.beams li[data-top] i { box-shadow: 0 -4px 18px color-mix(in srgb, var(--c) 60%, transparent); }
+.beams li[data-near]::before { content: ""; position: absolute; inset: -30px 0 0; border-radius: 8px 8px 0 0; background: rgba(255, 255, 255, .1); }
+.beams li small { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); font-size: 11px; line-height: 1; font-weight: 600; font-stretch: 84%; color: rgba(255, 255, 255, .74); }
+@container picture (max-width: 600px) { /* a race is narrower than its letters: they stand up */
+  .beams li small { writing-mode: vertical-rl; transform: translateX(-50%) rotate(180deg); }
+}
+
+.lap-lines svg { position: absolute; inset: 0; overflow: visible; }
+.lap-lines text { fill: rgba(255, 255, 255, .78); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lap-lines path { fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 1.7; stroke-linejoin: round; transition: stroke .6s, stroke-width .6s; }
+.lap-lines path[data-named] { stroke: color-mix(in srgb, var(--c) 88%, #fff); stroke-width: 2.2; }
+.lap-lines path[data-top] { stroke-width: 4; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 70%, transparent)); }
+.lap-lines .who { fill: #fff; font-weight: 700; }
+.lap-lines .stopped { font-size: 10px; }
+
+/* a small one: nothing to read */
+.beams[data-small] :is(b, small) { display: none; }
+.on-stand[data-small] .figure[data-nobody]::before, .on-stand[data-small] .figure[data-nobody]::after { background: color-mix(in srgb, var(--acc) 34%, transparent); }
+.beams[data-small] ol { inset: 0; }
+.beams[data-small] li i { border-top-width: 2px; }
+.beams[data-small] li[data-top] i { box-shadow: 0 -2px 8px color-mix(in srgb, var(--c) 60%, transparent); }
+.lap-lines[data-small] path { stroke-width: 1.2; }
+.lap-lines[data-small] path[data-top] { stroke-width: 2.6; }
+
+@keyframes shine { from { height: 0; opacity: 0; } }

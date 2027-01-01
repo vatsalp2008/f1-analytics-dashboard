@@ -1,0 +1,188 @@
+/*
+  The daily challenge: what's asked on the left of the wall and its picture on the right, standing on the floor or hanging over it,
+  and the answers below. How high the floor is comes from garage/stage-layout.js, and so does the answer's name on the wall.
+*/
+.daily-page {
+  position: relative; min-height: 100vh; background: #000;
+
+  .stage { position: absolute; inset: 0 0 auto; height: max(100vh, var(--floor) + 160px); }
+  .link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, .5); }
+  h2 { font-size: 17px; }
+
+  .puzzle { --figure: min(14.5vw, 190px, 26vh); --out: 6%; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 41fr) minmax(0, 59fr); gap: 16px 34px; height: calc(var(--floor) - 74px); padding: 8px var(--gut) 0; } /* 74px is the bar */
+  .say { grid-area: 1 / 1; text-shadow: 0 1px 14px rgba(0, 0, 0, .5); }
+  .say .which { font-size: 15px; line-height: 1.35; color: rgba(255, 255, 255, .88); }
+  .say .which .link { white-space: nowrap; }
+  .say h1 { margin: 9px 0 11px; font-size: clamp(25px, 2.5vw, 50px); text-wrap: balance; }
+  .say h2 { font-size: clamp(21px, 2.1vw, 31px); }
+  .say p:last-child { max-width: 32em; line-height: 1.4; text-wrap: pretty; }
+  .so-far { grid-area: 2 / 1; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 0; padding-bottom: 14px; }
+  .lit { display: flex; align-items: center; gap: 12px; }
+  .lit .lights { position: static; flex: none; gap: 8px; padding: 10px 12px; transform: none; }
+  .lit .lights i { width: 20px; height: 20px; }
+  .lit .lights i:is([data-lit], [data-green]) { animation: light-up .7s; }
+  .go { min-width: 148px; padding: 9px 14px; border-radius: 99px; background: var(--prim); color: var(--ink); font-size: 16px; font-weight: 700; line-height: 1.3; text-align: center; white-space: nowrap; transition: background .2s, color .2s; }
+  .go[aria-disabled] { background: rgba(8, 9, 12, .6); color: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); cursor: default; }
+  .go:not([aria-disabled]):hover { background: #fff; color: #08090b; }
+  .misses { display: flex; flex-wrap: wrap; gap: 7px; }
+  .misses li { position: relative; display: flex; align-items: center; padding: 6px 12px; border-radius: 99px; background: rgba(8, 9, 12, .62); border: 1px solid rgba(255, 255, 255, .2); font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums; white-space: nowrap; animation: come .4s var(--ease); }
+  .misses .way { display: inline-block; width: 1em; margin-left: 5px; text-align: center; font-style: normal; font-weight: 800; color: var(--acc); }
+  .misses li[data-kind="podium"] { gap: 5px; padding: 5px 8px; }
+  .misses li[data-kind="driver"] { padding: 4px 13px 4px 5px; }
+  .misses li[data-kind="driver"] > [aria-hidden] { display: flex; align-items: center; gap: 6px; }
+  .misses li[data-kind="driver"] .way { margin: 0; }
+  .misses li[data-kind="driver"] .told { display: none; } /* the arrow says it */
+  .misses img { width: 30px; height: 30px; object-fit: cover; object-position: 50% 12%; border-radius: 50%; background: rgba(255, 255, 255, .16); }
+  .mark { position: relative; display: flex; }
+  .mark img { box-shadow: 0 0 0 2px var(--m); }
+  .mark b { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--m); color: #08090b; font-size: 10px; line-height: 1; }
+  .mark[data-mark="right"] { --m: #2ee07a; }
+  .mark[data-mark="other"] { --m: #ffc53d; }
+  .mark[data-mark="no"] { --m: #9aa0ab; }
+  .mark[data-mark="no"] img { filter: grayscale(1) brightness(.6); }
+  .clue { max-width: 30em; font-weight: 600; line-height: 1.4; text-wrap: pretty; text-shadow: 0 1px 14px rgba(0, 0, 0, .6); animation: come .4s var(--ease); }
+  .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .so-far > .ways { position: relative; z-index: 2; margin-top: auto; }
+  .ways .key { padding: 7px 12px; }
+  .share .key { display: inline-flex; align-items: center; gap: 8px; }
+  .share svg { width: 14px; height: 14px; }
+  .share .said { right: auto; left: 0; z-index: 5; }
+  .so-far .figure { position: absolute; right: calc(0% - var(--out)); bottom: 0; width: var(--figure); pointer-events: none; transition: filter 1s .25s; animation: come .6s var(--ease); }
+  .so-far .figure[data-shadow] { filter: brightness(0) drop-shadow(0 0 1px var(--acc)) drop-shadow(0 0 12px color-mix(in srgb, var(--acc) 75%, transparent)); }
+  .puzzle:has(.so-far > .figure) :is(.say p:last-child, .misses, .clue, .ways) { max-width: calc(100% + var(--out) - var(--figure) - 6px); } /* beside them */
+
+  /* ── on the wall ── */
+  .picture { grid-area: 1 / 2 / 3; }
+  .neon { margin-bottom: 24px; }
+  .lap-lines { margin-bottom: 14px; }
+
+  /* ── the answers ── */
+  .answers { padding: 18px var(--gut) 4px; }
+  .answers:not(.cards) { display: grid; gap: 8px; }
+  .answers[data-kind="circuit"] { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+  .answers[data-kind="race"] { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
+  .answers:not(.cards) button { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; padding: 4px 6px; border-radius: 11px; background: rgba(20, 22, 28, .86); border: 1px solid rgba(255, 255, 255, .2); font-size: 15px; font-weight: 600; line-height: 1.15; text-align: center; touch-action: manipulation; transition: background .2s, border-color .2s; }
+  .answers:not(.cards) button:hover { background: var(--prim); border-color: var(--prim); color: var(--ink); }
+  .answers[data-kind="race"] button { flex-direction: column; justify-content: flex-end; gap: 5px; height: 78px; padding: 4px 2px 9px; font-size: 13.5px; font-stretch: 92%; }
+  .answers[data-kind="race"] small { position: absolute; left: 8px; top: 6px; font-size: 12px; color: rgba(255, 255, 255, .74); }
+  .answers[data-kind="race"] .outline { width: 36px; height: 36px; }
+  .answers[data-kind="race"] button:hover :is(.outline path, small) { stroke: currentColor; color: inherit; }
+  .answers.cards { padding-top: 31px; } /* clear of the races' letters */
+  .answers.cards button { height: 84px; }
+  @media (min-width: 740px) { /* two even rows of faces */
+    .answers.cards { grid-template-columns: repeat(var(--half), minmax(0, 1fr)); }
+  }
+  @media (min-width: 1000px) {
+    .answers.cards { gap: 7px; }
+    .answers.cards button > span { height: 23px; padding: 0 8px; font-size: 13px; }
+    .answers[data-kind="podium"] { --slot: calc((100vw - 2 * var(--gut)) / (var(--pairs) + .5)); grid-template: auto auto / repeat(var(--pairs), calc(var(--slot) - 7px)); } /* as they stood, two by two, with a gap where nobody did */
+    .answers[data-kind="podium"] li { position: relative; grid-area: 1 / var(--pair); padding-left: 9px; }
+    .answers[data-kind="podium"] li[data-even] { grid-row: 2; transform: translateX(calc(var(--slot) / 2)); }
+    .answers[data-kind="podium"] li:not([data-pit])::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 12px; border: 2px solid rgba(255, 255, 255, .62); border-right: 0; } /* the lines painted in front of each car */
+  }
+  @media (min-width: 1200px) {
+    .answers[data-kind="race"] { grid-template-columns: repeat(var(--half), minmax(0, 1fr)); }
+  }
+  .answers button { cursor: pointer; }
+  .answers button[aria-disabled] { cursor: default; opacity: .34; filter: grayscale(1); }
+  .answers:not(.cards) button[aria-disabled]:hover { background: rgba(20, 22, 28, .86); border-color: rgba(255, 255, 255, .2); color: #fff; }
+  .answers button[data-guessed] { opacity: .8; filter: none; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #ff4a57; }
+  .answers:not(.cards) button[data-guessed], .answers:not(.cards) button[data-guessed]:hover { border-color: #ff4a57; }
+  .answers.cards button[data-guessed] { background: linear-gradient(180deg, #565a62, #212328); }
+  .answers.cards button[data-guessed]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #ff4a57; }
+  .answers button[data-guessed] img { filter: grayscale(1); }
+  .answers button[data-guessed] .outline path { stroke: #9aa0ab; }
+  .answers.cards button[data-up] { box-shadow: 0 0 0 2px var(--prim); }
+  .answers.cards button[data-driver] { cursor: grab; }
+  [data-carrying], [data-carrying] * { cursor: grabbing !important; user-select: none; }
+  .carried img { width: 104px; margin: -40px 0 0 -52px; }
+
+  /* ── once it's over ── */
+  [data-over] .say { padding-top: calc(var(--floor) * .19 + 14px); }
+  [data-over] .say h1 { margin: 0; }
+  [data-over] .say .which { position: absolute; z-index: 1; left: var(--gut); top: calc(var(--floor) * .19 + 90px); }
+  [data-over] .say h2 { margin: 24px 0 7px; }
+  [data-over] .puzzle { row-gap: 13px; }
+  .afterwards { display: grid; grid-template-columns: minmax(0, 24fr) minmax(0, 46fr) minmax(0, 30fr); gap: 12px; padding: 34px var(--gut) 4px; }
+  .afterwards .panel { padding: 15px 18px 17px; line-height: 1.4; }
+  .afterwards h2 { margin-bottom: 11px; }
+  .streak { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; column-gap: 14px; }
+  .streak h2, .streak .soft { grid-column: 1 / -1; }
+  .streak .days { font-size: 58px; line-height: .9; color: var(--acc); }
+  .streak .days + p { align-self: end; font-weight: 600; }
+  .streak .soft { margin-top: 10px; font-size: 14.5px; }
+  .week ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+  .week a { display: grid; justify-items: center; align-content: space-between; gap: 8px; height: 92px; padding: 11px 3px 12px; border-radius: 11px; background: rgba(255, 255, 255, .08); transition: background .2s; }
+  .week a:hover { background: rgba(255, 255, 255, .18); }
+  .week a[aria-current] { box-shadow: inset 0 0 0 2px var(--prim); }
+  .week b { font-size: 14px; }
+  .week .lights { display: grid; grid-template-columns: repeat(3, auto); }
+  .week .play { padding: 3px 9px; border-radius: 99px; background: var(--prim); color: var(--ink); font-size: 13px; font-weight: 700; }
+  .next-up .ways { margin-top: 13px; }
+  .next-up .pill { padding: 9px 19px; background: var(--prim); color: var(--ink); border-color: var(--prim); }
+
+  /* ── a big window: everything beside the picture has more room. How big is also in garage/stage-layout.js ── */
+  @media (min-width: 1360px) and (min-height: 900px) {
+    :not([data-over]) > .dash .puzzle { --figure: min(17.5vw, 230px, 34vh); }
+    .say h1 { font-size: clamp(25px, 3.1vw, 50px); }
+    .so-far { gap: 12px; padding-bottom: 20px; }
+    .lit .lights { gap: 10px; padding: 11px 14px; }
+    .lit .lights i { width: 26px; height: 26px; }
+    .go { min-width: 168px; padding: 12px 22px; font-size: 17px; }
+    .ways .key { padding: 9px 15px; font-size: 15px; }
+    :not([data-over]) > .dash .misses img { width: 38px; height: 38px; }
+    :not([data-over]) > .dash .misses li[data-kind="driver"] .told { display: inline; }
+    .mark b { width: 17px; height: 17px; font-size: 11px; }
+    .answers[data-kind="race"] button { height: 86px; }
+    .answers[data-kind="race"] .outline { width: 42px; height: 42px; }
+    .answers.cards button { height: 98px; }
+    .answers.cards img { width: 98px; margin-left: -49px; top: -5px; }
+  }
+  @media (max-height: 849.98px) and (min-width: 900.02px), (max-height: 849.98px) and (min-aspect-ratio: 5 / 4) {
+    [data-over] .misses { display: none; } /* a low one has less to say */
+  }
+
+  /* ── an upright phone or tablet: the picture under the question, and the rest under the floor ── */
+  @media (max-width: 900px) and (max-aspect-ratio: 5 / 4) {
+    .puzzle { --figure: min(38vw, 230px, 36vh); --out: 0%; height: auto; grid-template: 130px calc(var(--floor) - 74px - 130px) auto auto / minmax(0, 1fr); gap: 0; padding-top: 0; }
+    .say h1 { margin: 5px 0 7px; font-size: clamp(19px, 6vw, 38px); }
+    .say p:last-child { font-size: 15px; line-height: 1.35; }
+    .puzzle:has(.so-far > .figure) .say p:last-child { max-width: none; }
+    :not([data-over]) > .dash .misses li[data-kind="driver"] .told { display: inline; }
+    .picture { grid-area: 2 / 1; }
+    .neon { margin: 6px 0 18px; }
+    .so-far { grid-area: 3 / 1; padding: 16px 0 2px; }
+    .so-far:has(.figure) { min-height: calc(var(--figure) * 1.25 + 38px); } /* a figure is a quarter taller than it's wide */
+    .so-far > .ways { margin-top: 0; }
+    .lit { gap: 8px; width: 100%; }
+    .go { flex: 0 1 260px; min-width: 0; padding-inline: 8px; }
+    [data-kind="driver"]:not([data-over]) .so-far, [data-kind="driver"][data-over] .say { padding-top: 38px; } /* clear of the races' letters */
+    .answers, .answers.cards { padding-top: 16px; }
+    .answers[data-kind="circuit"] { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 7px; }
+    .answers[data-kind="circuit"] button { font-size: 14px; }
+
+    [data-over] .puzzle { row-gap: 0; }
+    [data-over] .say { grid-area: 3 / 1; padding-top: 16px; }
+    [data-over] .say .which { position: static; }
+    [data-over] .say h2 { margin: 6px 0 5px; font-size: 22px; }
+    [data-over] .so-far { grid-area: 4 / 1; }
+    .afterwards { padding-top: 18px; }
+  }
+  @media (max-width: 1023.98px) {
+    .afterwards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .week { grid-area: 1 / 1 / 2 / 3; }
+  }
+  @media (max-width: 560px) {
+    .afterwards { grid-template-columns: minmax(0, 1fr); }
+    .week { grid-area: auto; }
+    .afterwards .panel { padding-inline: 14px; }
+    .week ol { gap: 4px; }
+    .week a { height: 82px; padding-inline: 0; }
+    .week .lights { gap: 3px; }
+    .week .lights i { width: 8px; height: 8px; }
+    .week .play { padding: 3px; font-size: 12px; }
+  }
+}
+
+@keyframes light-up { 0%, 20%, 38% { filter: brightness(.16); } 11%, 29% { filter: brightness(1.1); } 56% { filter: brightness(1.7); } }
+@keyframes come { from { transform: translateY(8px); opacity: 0; } }

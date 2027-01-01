@@ -1,7 +1,13 @@
 /** What every browser test needs: a page that fails the test if it throws, and the questions they all ask of one. */
 import { expect, test as base } from '@playwright/test';
+import { readData } from '../src/testing/data';
 
 export { expect };
+/** The site gets more races as time goes on. The tests see it as it was at the end of 2026, so that what they expect stays true. */
+const LAST = 2026;
+const known = ({ season }) => season <= LAST;
+export const SEASONS = { seasons: readData('seasons.json').seasons.filter(known), default: LAST, next: null };
+export const REPLAYS = { races: readData('replay/index.json').races.filter(known) };
 export const story = (n, title, text = '') => ({ title, text, link: `https://example.com/${n}`, date: '2026-12-29T08:59:30.000Z' });
 export const NEWS = {
   bbc: { stories: [story(1, 'First in the BBC’s order', 'And what it says'), story(2, 'Second in the BBC’s order'), story(3, 'Third in the BBC’s order')] },
@@ -9,9 +15,14 @@ export const NEWS = {
 };
 
 export const test = base.extend({
+  context: async ({ context }, provide) => { // what a page is given, unless a test gives it something else
+    await context.route('**/data/seasons.json', (route) => route.fulfill({ json: SEASONS }));
+    await context.route('**/data/replay/index.json', (route) => route.fulfill({ json: REPLAYS }));
+    await context.route('**/api/news', (route) => route.fulfill({ json: NEWS })); // never ask the real news sites
+    await provide(context);
+  },
   page: async ({ page }, provide) => {
     page.on('pageerror', (err) => { throw err; });
-    await page.route('**/api/news', (route) => route.fulfill({ json: NEWS })); // never ask the real news sites
     await provide(page);
   },
 });
@@ -32,7 +43,7 @@ export const insistOn = (page, picture) => page.addInitScript((chosen) => {
 export const garage = (page, name) => page.getByRole('heading', { level: 1, name });
 
 export async function expectNoHorizontalOverflow(page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); // on a phone, innerWidth grows with what sticks out
   expect(overflow).toBeLessThanOrEqual(1);
 }
 

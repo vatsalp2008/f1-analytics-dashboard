@@ -6,6 +6,8 @@ import Garage from './garage/Garage';
 const Credits = lazy(() => import('./pages/Credits'));
 const ReplayPage = lazy(() => import('./watch/ReplayPage'));
 const CallPage = lazy(() => import('./predict/CallPage'));
+const TitlePage = lazy(() => import('./play/TitlePage'));
+const DailyPage = lazy(() => import('./play/DailyPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -35,6 +37,8 @@ export default function App() {
             </Route>
             <Route path="/replay/:season/:round" element={<ReplayPage />} />
             <Route path="/predict/:season/:round" element={<CallPage />} />
+            <Route path="/play/title/:season?" element={<TitlePage />} />
+            <Route path="/play/daily/:number?" element={<DailyPage />} />
             <Route path="/race/:season/:round" element={<OldRaceLink />} />
             <Route path="/credits" element={<Credits />} />
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -31,7 +31,7 @@ def jolpica(path: str, table: str, rows: str) -> list[dict]:
     while offset < total:
         for attempt in range(5):
             r = requests.get(f"{JOLPICA}/{path}.json", params={"limit": PAGE, "offset": offset}, timeout=30,
-                             headers={"User-Agent": "f1-analytics-dashboard/1.0"})
+                             headers={"User-Agent": "motorsport-stats/1.0"})
             if r.status_code != 429:
                 break
             time.sleep(5 * (attempt + 1))
@@ -112,10 +112,15 @@ def qualifying_stats(season: int, rnd: int, session_key: int | None) -> dict[str
 
 # ─── sprints and standings ────────────────────────────────────────────────────
 
+def grid_slot(number: int | None, cars: int) -> int | None:
+    """Where a car stood on the grid, or None for the pit lane: Jolpica says 0 then, or a place after the last car's."""
+    return number if number and number <= cars else None
+
+
 def sprint_rows(results: list[dict]) -> list[dict]:
     """A sprint's classification, in the shape of the race files' `result`."""
     return [{
-        "code": r["Driver"].get("code"), "team": r["Constructor"]["name"], "grid": int(r["grid"]) or None,
+        "code": r["Driver"].get("code"), "team": r["Constructor"]["name"], "grid": grid_slot(int(r["grid"]), len(results)),
         "finish": r["positionText"] if r["positionText"].isdigit() else FINISH_CODES.get(r["positionText"], "NC"),
         "points": float(r["points"]),
     } for r in results]

@@ -1,3 +1,4 @@
+import { readData } from '../src/testing/data';
 import { choose, expect, expectNoHorizontalOverflow, garage, insistOn, inWindows, NEWS, reducedMotion, settled, story, test } from './site';
 
 const colour = (page) => page.locator('.garage').evaluate((el) => getComputedStyle(el).getPropertyValue('--prim'));
@@ -132,23 +133,28 @@ test('a best moment plays on the big screen, with the camera on the driver', { t
   await expect(screen).toBeInViewport();
 });
 
-test('play: the calculator recounts the title and the daily circuit remembers your answer', async ({ page }) => {
+test('play: the calculator recounts the title, and both tiles lead to a page of their own', async ({ page }) => {
   await choose(page, 'haas', 'OCO');
   await page.goto('./');
   const title = page.locator('.calc-tile');
   await title.getByRole('button', { name: 'Official' }).click();
   await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toContainText('442');
-  await title.getByRole('button', { name: 'No sprints' }).click();
-  await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toContainText('411');
+  await title.getByRole('button', { name: 'Only wins' }).click();
+  await expect(title.locator('li:not([aria-hidden="true"])').filter({ hasText: 'ANT' })).toHaveText('ANT10');
   await expect(title.locator('li.mine')).toContainText('OCO');
 
   const daily = page.locator('.daily-tile');
-  await expect(daily.getByRole('status')).toHaveText('Where is this?');
-  await daily.getByRole('button').first().click();
-  await expect(daily.getByRole('status')).toHaveText(/^(Right: |It’s )/);
-  const verdict = await daily.getByRole('status').textContent();
-  await page.reload();
-  await expect(daily.getByRole('status')).toHaveText(verdict);
+  await expect(daily).toContainText(/Where is this\?|Whose season is this\?|Which race is this\?|Who made the podium\?/);
+  await expect(daily).toContainText('Five tries');
+  await daily.click({ position: { x: 100, y: 120 } });
+  await expect(page).toHaveURL(/play\/daily$/);
+  await expect(page.getByText(/^Daily challenge No\. \d+$/)).toBeVisible();
+  await page.goBack();
+
+  await title.getByRole('button', { name: 'Only wins' }).click();
+  await title.click({ position: { x: 200, y: 20 } }); // the whole tile leads to the calculator, with what's on show
+  await expect(page).toHaveURL(/play\/title\/2026\?count=wins$/);
+  await expect(garage(page, 'What if…')).toBeVisible();
 });
 
 test('news: the BBC whole and in order, the Guardian about your team, or a way to read it elsewhere', async ({ page }) => {
@@ -192,7 +198,7 @@ test('no style sheet fights an animation', async ({ page }) => {
   await page.getByRole('button', { name: 'Charles Leclerc' }).click();
   await expect(page.locator('.watch')).toBeVisible();
   expect(await fights()).toEqual([]);
-  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li' })) {
+  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li', 'play/title/2025?count=wins': '.standing li', 'play/daily/30': '.answers li' })) {
     await page.goto(address);
     await expect(page.locator(first).first()).toBeVisible();
     expect(await fights(), address).toEqual([]);
@@ -214,6 +220,18 @@ test('the dashboard fits, on every size of screen', async ({ page }) => {
   await expect(page.getByText('unofficial fan project')).toBeVisible();
   await expect(page.locator('section', { hasText: 'Car photos' }).getByRole('listitem')).toHaveCount(22);
   await expectNoHorizontalOverflow(page);
+});
+
+test('every page opens with all the races there are by now', async ({ page }) => {
+  await page.route('**/data/**', (route) => route.continue()); // those after 2026 too, which the other tests don't see
+  const { default: year } = readData('seasons.json');
+  const { round } = readData(`${year}/season.json`).races.filter((r) => r.status !== 'scheduled').at(-1);
+  await choose(page, 'ferrari', 'LEC');
+  for (const [address, first] of Object.entries({ './': '.driver-tile', start: '.lane', replay: '.circuits > li', predict: '.race-table tbody tr', [`predict/${year}/${round}`]: '.board li', 'play/title': '.standing li', 'play/daily': '.answers li' })) {
+    await page.goto(address);
+    await expect(page.locator(first).first(), address).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  }
 });
 
 test('unknown addresses lead home', async ({ page }) => {

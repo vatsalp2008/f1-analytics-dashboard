@@ -21,10 +21,10 @@ const seconds = (gap) => (gap?.laps ? `${gap.laps} lap${gap.laps > 1 ? 's' : ''}
 
 /** How the followed car's race stands: place, neighbours, lap times and tyres. */
 export default function DriverPanel({ model, car, t }) {
-  const { code, name, number, color, finish, out } = model.cars[car];
+  const { code, name, number, color, finish, out, pitStart } = model.cars[car];
   const order = model.orderAt(t);
   const place = order.indexOf(car);
-  const started = model.story.grid.indexOf(car);
+  const started = pitStart ? order.length - 1 : model.story.grid.indexOf(car); // from the pit lane, behind everyone
   const [ahead, behind] = [order[place - 1], order[place + 1]];
   const racing = model.running(car, t);
   const times = model.lapTimesAt(car, t);
@@ -38,7 +38,7 @@ export default function DriverPanel({ model, car, t }) {
         <h2 className="wide">{lastName(name)}</h2>
         <p className="stand">
           <b className="wide">{racing ? ordinal(place + 1) : out === 0 ? 'Didn’t start' : 'Out'}</b>
-          {racing && t > 0 && won !== 0 && <span data-up={won > 0 || undefined}>{won > 0 ? '▲' : '▼'} {Math.abs(won)}<span className="visually-hidden"> {won > 0 ? 'places up' : 'places down'} since the start</span></span>}
+          {racing && t > 0 && won !== 0 && <span data-up={won > 0 || undefined}>{won > 0 ? '▲' : '▼'} {Math.abs(won)}<span className="visually-hidden"> {Math.abs(won) === 1 ? 'place' : 'places'} {won > 0 ? 'up' : 'down'} since the start</span></span>}
         </p>
       </div>
       {racing && (

@@ -259,7 +259,9 @@ def build_details(race: Race, steps: np.ndarray, saved: dict) -> dict:
         "samples": int(steps.shape[1]), "green": round(race.green, 1), "flag": round(race.flag, 1), "end": round(race.end, 1),
         "filled": saved["filled"], "lapsRestored": saved["lapsRestored"], "feedDelay": saved["feedDelay"], "slowClock": round(race.slow, 2),
         "cars": [{"code": c["code"], "number": str(n), "name": c["name"], "team": c["team"], "color": c["color"],
-                  "finish": c["finish"], "out": out, "pitLaps": pitted} for c, n, out, pitted in zip(race.cars, race.numbers, saved["out"], saved["pitLaps"])],
+                  "finish": c["finish"], "out": out, "pitLaps": pitted,
+                  **({"pitStart": True} if c["grid"] is None else {})}  # it can be decided too late for the feed, whose order at lights out still has them on the grid
+                 for c, n, out, pitted in zip(race.cars, race.numbers, saved["out"], saved["pitLaps"])],
         "track": saved["track"],
         "laps": {race.cars[race.index[n]]["code"]: [round(t, 2) for t in v] for n, v in race.lap_starts.items()},
         "grid": grid, "moves": moves, "tyres": tyres, "pits": pits, "cautions": cautions, "passes": passes,

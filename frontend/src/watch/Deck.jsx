@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Back10, ChevronDown, Flag, Forward10, Keyboard, Link2, Pause, Play } from '../components/Icons';
+import { useMemo, useRef } from 'react';
+import { Back10, ChevronDown, Flag, Forward10, Keyboard, Pause, Play } from '../components/Icons';
+import ShareKey from '../components/ShareKey';
 import { SPEEDS } from '../replay/player';
 import { clockText, FLAGS, momentWords } from '../replay/words';
 import { useSize } from '../utils/useSize';
@@ -55,30 +56,6 @@ function Timeline({ player, t, when, moments, names, lens, onJump }) {
   );
 }
 
-/** Copies a link to this very second, with the camera where it is. */
-function ShareKey({ link }) {
-  const [said, setSaid] = useState('');
-  useEffect(() => {
-    if (!said) return undefined;
-    const timer = setTimeout(() => setSaid(''), 2600);
-    return () => clearTimeout(timer);
-  }, [said]);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link());
-      setSaid('Link to this moment copied');
-    } catch {
-      setSaid('The link couldn’t be copied');
-    }
-  };
-  return (
-    <span className="share">
-      <button type="button" className="key icon" aria-label="Copy a link to this moment" title="Copy a link to this moment" onClick={copy}><Link2 /></button>
-      <span className="said" role="status">{said}</span>
-    </span>
-  );
-}
-
 /** Everything under the picture: the timeline, play, cameras and speed. Speeds are a row of buttons where there's room, else a menu. */
 export default function Deck({ ref, player, snapshot, moments, names, lens, followName, link, onJump, onHelp }) {
   const { model } = player;
@@ -105,7 +82,7 @@ export default function Deck({ ref, player, snapshot, moments, names, lens, foll
           </div>
           <span className="pace"><select className="key" aria-label="Speed" value={speed} onChange={(e) => player.setSpeed(Number(e.target.value))}>{SPEEDS.map((s) => <option key={s} value={s}>{s}x</option>)}</select><ChevronDown /></span>
           {!no3d && <button type="button" className="key flat" aria-pressed={Boolean(flat)} onClick={() => player.setFlat(!flat)}>Flat map</button>}
-          <ShareKey link={link} />
+          <ShareKey text={link} what="this moment" />
           <button type="button" className="key icon hint" aria-label="Keyboard controls" title="Keyboard controls" onClick={onHelp}><Keyboard /></button>
         </div>
       </div>

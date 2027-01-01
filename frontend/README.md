@@ -20,8 +20,13 @@ npm run test:e2e   # Playwright: the built site in a real browser
 | `/replay/:season/:round` | watch it. `?t=1500&driver=LEC` opens it at a second, behind a car | `src/watch/`, `src/replay/` |
 | `/predict`, `/predict/:season` | you against the model: your score, every race, and how good the model is | `src/predict/ModelPage.jsx` |
 | `/predict/:season/:round` | call the podium from qualifying, then see the model's call, the race and the score. Old `/race/…` links lead here | `src/predict/` |
+| `/play/title`, `/play/title/:season` | what if…? Change a season's races and count both championships again. What was changed is in the address: `?count=wins`, or `?11=NOR0` for the 11th race without Norris | `src/play/TitlePage.jsx`, `title.js` |
+| `/play/daily`, `/play/daily/:number` | today's puzzle, or an earlier one by its number | `src/play/DailyPage.jsx`, `daily.js` |
 | `/credits` | photos, data and licences | `src/pages/Credits.jsx` |
 | `/api/news` | the news, from a small Cloudflare worker. The dev server runs the same code | `worker/` |
+
+The browser tests see the races up to the end of 2026 (`e2e/site.js`), so what they expect stays true as new ones come
+in. One of them opens every page with everything there is.
 
 Built with React Router, [GSAP](https://gsap.com) for movement and [three.js](https://threejs.org) for the 3D track,
 which is only downloaded by pages that show one.

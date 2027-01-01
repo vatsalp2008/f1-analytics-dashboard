@@ -10,6 +10,10 @@
 .text-key { padding: 6px 0; font-size: 13px; color: rgba(255, 255, 255, .8); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, .4); white-space: nowrap; }
 .text-key:hover { color: #fff; text-decoration-color: currentColor; }
 
+.share { position: relative; }
+.share .said { position: absolute; right: 0; bottom: calc(100% + 10px); padding: 8px 13px; border-radius: 10px; background: #fff; color: #0a0b0d; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.share .said:empty { display: none; }
+
 .scrub { flex: 1; min-width: 0; appearance: none; height: 25px; padding: 10px 0; border-radius: 99px; cursor: pointer; background: linear-gradient(90deg, var(--prim) var(--at, 0%), rgba(255, 255, 255, .28) var(--at, 0%)) content-box; } /* a thin line, easy to hit */
 .scrub::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
 .scrub::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
@@ -17,4 +21,8 @@
 .lights { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; gap: 10px; padding: 11px 14px; border-radius: 14px; background: #0b0c0f; border: 1px solid rgba(255, 255, 255, .16); transition: opacity .5s .7s; }
 .lights i { width: 26px; height: 26px; border-radius: 50%; background: #26282e; }
 .lights i[data-lit] { background: #ff1e2d; box-shadow: 0 0 18px 3px rgba(255, 30, 45, .75), inset 0 0 6px rgba(255, 255, 255, .5); }
+.lights i[data-green] { background: #2ee07a; box-shadow: 0 0 18px 3px rgba(46, 224, 122, .7), inset 0 0 6px rgba(255, 255, 255, .5); }
 .lights[data-out] { opacity: 0; }
+.lights[data-small] { position: static; display: inline-flex; gap: 4px; padding: 0; transform: none; background: none; border: 0; }
+.lights[data-small] i { width: 11px; height: 11px; box-shadow: none; }
+.lights[data-small] i:not([data-lit], [data-green]) { background: rgba(255, 255, 255, .24); }

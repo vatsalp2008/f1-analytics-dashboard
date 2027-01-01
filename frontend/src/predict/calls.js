@@ -46,7 +46,7 @@ export function heartCall(race, team, driver) {
 }
 
 /** The first three of a round by 'finish', by 'predicted' (the model) or by 'quali', from the season's file. */
-function firstThree(season, round, by) {
+export function firstThree(season, round, by) {
   return Object.entries(season.drivers)
     .map(([code, d]) => [code, Number(d.rounds.find((r) => r.round === round)?.[by]) || Infinity])
     .filter(([, place]) => place <= 3).sort(([, a], [, b]) => a - b).map(([code]) => code);

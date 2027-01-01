@@ -7,16 +7,14 @@ freely licensed files are used (CC BY / CC BY-SA / CC0 / public domain).
 
 Writes, under frontend/public/img/drivers/, with credits.json for the credits page:
 
-  {CODE}.webp        a square around the face, for driver cards
-  {CODE}-bust.webp   head and shoulders cut out of the background, 720x900, for
-                     the driver screen: every face the same size and height
+  {CODE}-bust.webp   head and shoulders cut out of the background, 720x900:
+                     every face the same size and height
+  {CODE}-sm.webp     the same, 180x225, for cards and tables
 
-On macOS the face is found with Apple's Vision framework (scripts/face_box.swift);
-elsewhere the square assumes the usual portrait framing (face in the upper third).
-Busts need macOS 14 or later (scripts/cutout.swift).
+Cutting out needs macOS 14 or later (scripts/cutout.swift).
 
 Usage:
-    python -I scripts/fetch_driver_photos.py [--size 320] [--busts-only]
+    python -I scripts/fetch_driver_photos.py [--cut-only]
 """
 from __future__ import annotations
 
@@ -41,16 +39,16 @@ from scipy import ndimage
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA = PROJECT_ROOT / "frontend" / "public" / "data"
 OUT = PROJECT_ROOT / "frontend" / "public" / "img" / "drivers"
-FACE_BOX = Path(__file__).resolve().parent / "face_box.swift"
 CUTOUT = Path(__file__).resolve().parent / "cutout.swift"
 BUST = (720, 900)       # width and height of a bust
+SMALL = (180, 225)      # and of its small version
 BUST_FACE = 0.305       # face height as a share of the bust
 BUST_FACE_AT = 0.465    # how far down its middle sits
 # What a cut-out is better without, outlined on the finished bust.
 TRIM = {
     "GAS": [(555, -5), (725, -5), (725, 520), (700, 500), (676, 436), (660, 422), (660, 300), (622, 195)],  # his arm in the air, which makes an odd silhouette
 }
-UA = {"User-Agent": "f1-analytics-dashboard/1.0 (driver photo credits)"}
+UA = {"User-Agent": "motorsport-stats/1.0"}
 FREE_LICENCE = re.compile(r"^(CC BY(-SA)? \d\.\d|CC0|Public domain)$")
 
 # Better-suited portraits than the Wikipedia lead image (team kit, recent season).
@@ -140,41 +138,8 @@ def commons_info(files: dict[str, str], width: int = 960) -> dict[str, dict]:
     return out
 
 
-def face_boxes(paths: list[Path]) -> dict[Path, tuple | None]:
-    """Largest face per image (normalised, origin top-left), via Vision when available."""
-    if not shutil.which("swift"):
-        return {p: None for p in paths}
-    result = subprocess.run(["swift", str(FACE_BOX), *map(str, paths)], capture_output=True, text=True, timeout=600)
-    boxes: dict[Path, tuple | None] = {}
-    for line in result.stdout.splitlines():
-        path, *vals = line.split("\t")
-        if len(vals) == 4:
-            x, y, w, h = map(float, vals)
-            boxes[Path(path)] = (x, 1 - y - h, w, h)  # flip to top-left origin
-        else:
-            boxes[Path(path)] = None
-    return boxes
-
-
-def crop_square(img: Image.Image, box: tuple | None) -> tuple[Image.Image, str]:
-    """Head-and-shoulders square centred on the face."""
-    w, h = img.size
-    if box:
-        fx, fy, fw, fh = box
-        cx, cy = (fx + fw / 2) * w, (fy + fh / 2) * h
-        side = min(max(fw * w, fh * h) * 2.4, w, h)
-        cy += side * 0.08  # a little more room below the chin than above the hair
-        how = "face"
-    else:
-        side = min(w, h) * 0.8
-        cx, cy = w / 2, min(h * 0.32, h - side / 2) if h > w else h / 2
-        how = "default"
-    left = min(max(cx - side / 2, 0), w - side)
-    top = min(max(cy - side / 2, 0), h - side)
-    return img.crop((round(left), round(top), round(left + side), round(top + side))), how
-
-
-def fetch(size: int) -> None:
+def write_credits() -> None:
+    """Find a free portrait of every driver, and note who took it."""
     drivers = site_drivers()
     seasons = sorted(int(p.parent.name) for p in DATA.glob("*/season.json"))
     titles = wikipedia_titles(set(drivers), seasons)
@@ -183,9 +148,6 @@ def fetch(size: int) -> None:
     files = {**lead_images(titles), **OVERRIDES}
     infos = commons_info({c: f for c, f in files.items() if c in drivers})
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="driver-photos-"))  # downloads only
-    originals: dict[str, Path] = {}
     credits: dict[str, dict] = {}
     for code in sorted(drivers):
         info = infos.get(code)
@@ -197,32 +159,20 @@ def fetch(size: int) -> None:
         if not FREE_LICENCE.match(licence):
             print(f"SKIP {code}: licence {licence!r} is not free")
             continue
-        img = ImageOps.exif_transpose(Image.open(io.BytesIO(_get_bytes(info["thumburl"])))).convert("RGB")
-        originals[code] = work / f"{code}.jpg"
-        img.save(originals[code], "JPEG", quality=95)
         credits[code] = {
-            "code": code, "name": drivers[code], "file": f"img/drivers/{code}.webp", "title": files[code],
+            "code": code, "name": drivers[code], "file": f"img/drivers/{code}-bust.webp", "title": files[code],
             "author": re.sub(r"^Original:\s*", "", _clean(meta.get("Artist", {}).get("value"))),
             "license": licence, "licenseUrl": _clean(meta.get("LicenseUrl", {}).get("value")),
             "source": info["descriptionurl"],
         }
-        time.sleep(1)
-
-    boxes = face_boxes(list(originals.values()))
-    for code, path in originals.items():
-        img = Image.open(path)
-        square, how = crop_square(img, boxes.get(path))
-        square.resize((size, size), Image.LANCZOS).save(OUT / f"{code}.webp", "WEBP", quality=82, method=6)
-        credits[code]["crop"] = how
-        print(f"OK  {code}  {credits[code]['license']:13} {how:7}  {(OUT / f'{code}.webp').stat().st_size // 1024:>3} KB"
-              f"  by {credits[code]['author'][:40]}")
-    shutil.rmtree(work)
+        print(f"OK  {code}  {licence:13} by {credits[code]['author'][:40]}")
+    OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "credits.json").write_text(json.dumps(credits, indent=1, ensure_ascii=False))
     missing = sorted(set(drivers) - set(credits))
-    print(f"✅ {len(credits)} portraits in {OUT.relative_to(PROJECT_ROOT)}" + (f"; missing: {', '.join(missing)}" if missing else ""))
+    print(f"✅ {len(credits)} portraits found" + (f"; missing: {', '.join(missing)}" if missing else ""))
 
 
-# ─── busts for the driver screen ──────────────────────────────────────────────
+# ─── cutting them out ─────────────────────────────────────────────────────────
 
 def trim(img: Image.Image, code: str) -> Image.Image:
     """Take away what TRIM lists for this driver, with a soft edge."""
@@ -259,7 +209,14 @@ def bust(job: tuple[str, Path, tuple[float, float, float, float]]) -> str:
         out[:, -40:, 3] *= np.linspace(1, 0, 40)[None, :]
     target = OUT / f"{code}-bust.webp"
     Image.fromarray(out.astype(np.uint8)).save(target, "WEBP", quality=84, alpha_quality=90, method=6)
+    shrink(code)
     return f"OK  {code}  bust  {target.stat().st_size // 1024:>3} KB"
+
+
+def shrink(code: str) -> None:
+    """The small version of a finished bust."""
+    small = Image.open(OUT / f"{code}-bust.webp").resize(SMALL, Image.LANCZOS)
+    small.save(OUT / f"{code}-sm.webp", "WEBP", quality=80, alpha_quality=80, method=6)
 
 
 def fetch_busts() -> None:
@@ -297,9 +254,8 @@ def fetch_busts() -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--size", type=int, default=320, help="output width and height of the squares, in pixels")
-    parser.add_argument("--busts-only", action="store_true", help="leave the squares and credits as they are")
+    parser.add_argument("--cut-only", action="store_true", help="keep to the photos credits.json already names")
     args = parser.parse_args()
-    if not args.busts_only:
-        fetch(args.size)
+    if not args.cut_only:
+        write_credits()
     fetch_busts()

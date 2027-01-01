@@ -1,6 +1,8 @@
 """Offline tests for the site exporter's building blocks (no FastF1, OpenF1 or GitHub calls)."""
+import json
 import math
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -26,15 +28,17 @@ def test_classification_orders_finishers_and_maps_status_codes():
         ["HAM", "44", "Lewis Hamilton", "Ferrari", "", 0, 20, "D", "Disqualified", 0],
         ["LEC", "16", "Charles Leclerc", "Ferrari", "DC0000", 2, 1, "1", "Finished", 25],
         ["NOR", "4", "Lando Norris", "McLaren", "FF8000", 1, 19, "R", "Retired", 0],
+        ["BOR", "5", "Gabriel Bortoleto", "Audi", "", 6, 11, "11", "Finished", 0],
         [None, "99", "Ghost", "", "", 3, None, "", "", 0],
     ])
     rows = classification(df, info={"HAM": {"color": "#e80020"}})
-    assert [r["code"] for r in rows] == ["LEC", "NOR", "HAM"]
-    lec, nor, ham = rows
+    assert [r["code"] for r in rows] == ["LEC", "BOR", "NOR", "HAM"]
+    lec, bor, nor, ham = rows
     assert lec["finish"] == "1" and lec["color"] == "#DC0000" and lec["points"] == 25.0
     assert nor["finish"] == "DNF"
     assert ham["finish"] == "DSQ"
-    assert ham["grid"] is None, "a pit-lane start (grid 0) has no grid slot"
+    assert lec["grid"] == 2
+    assert ham["grid"] is None and bor["grid"] is None, "a pit-lane start has no grid slot: it's 0, or a place after the last car's"
     assert ham["color"] == "#e80020", "missing FastF1 colours fall back to OpenF1"
 
 
@@ -179,3 +183,38 @@ def test_race_starts_combine_date_and_utc_time(monkeypatch):
     starts = ex.race_starts(2026)
     assert starts[21] == datetime(2026, 11, 22, 4, 0, tzinfo=timezone.utc)
     assert starts[22] == datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+
+
+def test_a_driver_who_stopped_goes_back_where_they_were_running():
+    def was(finish, grid, *places, season=2026, code="VER"):
+        race = {"season": season, "round": 22, "result": [{}] * 20, "laps": {"positions": {code: list(places)}}}
+        return ex.place_lost(race, {"code": code, "finish": finish, "grid": grid})
+    assert was("DNF", 8, 7, 6, 6, 6, 6, 6, 13) == 6, "they had fallen back before they stopped"
+    assert was("DNF", 4, 4, 4, 4, 3, 10, 22) == 4
+    assert was("DNF", 8, 19) == 8, "gone on the first lap: from the grid"
+    assert was("DNF", 7) == was("DNS", 7) == 7
+    assert was("DNF", None) == 20, "from the pit lane"
+    assert was("DSQ", 3, 9, 9, 9, 9, 2) == 2, "they had finished"
+    assert was("DSQ", 5, 5, 5, 5, season=2025, code="PIA") == 4, "a penalty for someone else had moved them up"
+
+
+def test_sprints_keep_everyone_and_what_each_place_scored():
+    row = lambda code, finish, grid, points=0.0: {"code": code, "finish": finish, "grid": grid, "points": points}  # noqa: E731
+    races = [{"round": 4}, {"round": 5, "sprint": [row("NOR", "1", 2, 8.0), row("VER", "3", 1), row("PIA", "2", 3, 7.0), row("ALB", "DNS", None)]}]
+    assert ex.sprint_results(races) == {5: {"order": ["NOR", "PIA", "VER"], "points": [8.0, 7.0], "out": [{"code": "ALB", "finish": "DNS", "was": 4}]}}
+
+
+def test_a_new_circuit_says_from_when_it_can_come_up(tmp_path, monkeypatch):
+    """The daily challenge deals from circuits.json, and what it asked on the days before must not change."""
+    monkeypatch.setattr(ex, "circuit_card", lambda circuit_id, outline: {"name": circuit_id})
+    (tmp_path / "calendar.json").write_text('{"events": [{"circuitId": "monza"}]}')
+    ex.write_circuits(tmp_path)
+    assert json.loads((tmp_path / "circuits.json").read_text()) == {"monza": {"name": "monza"}}  # there from the start
+
+    (tmp_path / "calendar.json").write_text('{"events": [{"circuitId": "monza"}, {"circuitId": "spa"}]}')
+    ex.write_circuits(tmp_path)
+    circuits = json.loads((tmp_path / "circuits.json").read_text())
+    assert circuits["monza"] == {"name": "monza"}
+    assert circuits["spa"]["since"] == (date.today() + timedelta(days=2)).isoformat()  # when today's puzzle is over everywhere
+    ex.write_circuits(tmp_path)
+    assert json.loads((tmp_path / "circuits.json").read_text()) == circuits

@@ -29,9 +29,9 @@ def read(*parts):
 
 
 def test_every_finished_race_has_a_replay_and_is_listed():
-    assert REPLAYS == RACES
+    assert [r for r in RACES if r not in REPLAYS and r[0] < 2027] == [], "from 2027 on, a result can be published before its replay"
     listed = read("replay", "index.json")["races"]
-    assert [(r["season"], r["round"]) for r in listed] == RACES
+    assert [(r["season"], r["round"]) for r in listed] == REPLAYS
     circuits = read("circuits.json")
     for line in listed:
         race = read(str(line["season"]), "races", f"R{line['round']:02d}.json")
@@ -53,6 +53,7 @@ def test_replay_matches_the_race(season, rnd):
     assert {c["code"] for c in d["cars"]} <= {r["code"] for r in race["result"]}
     assert [c["code"] for c in d["cars"] if c["finish"].isdigit()] == [r["code"] for r in race["result"] if r["finish"].isdigit()]
     assert race["laps"] == replay.lap_chart(d)
+    assert [c["code"] for c in d["cars"] if c.get("pitStart")] == [r["code"] for r in race["result"] if r["grid"] is None]
 
     # Every car crosses the line when the timing says it did, and has driven as many laps as it was given.
     lap_time, off, on_track = d["fastest"][2], [], []
@@ -91,17 +92,25 @@ def test_stops_happen_in_the_pit_lane(season, rnd):
         assert [first for _, first, _ in sets] == sorted({first for _, first, _ in sets}), f"{car} changes tyres twice in a lap"
 
 
+@pytest.mark.parametrize("season,rnd", RACES)
+def test_everyone_has_a_slot_of_their_own_on_the_grid(season, rnd):
+    race = read(str(season), "races", f"R{rnd:02d}.json")
+    for rows in (race["result"], race.get("sprint", [])):
+        slots = [r["grid"] for r in rows if r["grid"] is not None]  # those without one started from the pit lane
+        assert len(set(slots)) == len(slots) and all(1 <= s <= len(rows) for s in slots)
+
+
 @pytest.mark.parametrize("season", SEASONS)
 def test_results_add_up_to_the_official_standings(season):
     drivers, teams = Counter(), Counter()
-    for s, r in RACES:
-        if s != season:
-            continue
-        race = read(str(season), "races", f"R{r:02d}.json")
+    table = read(str(season), "standings.json")
+    for path in (DATA / str(season) / "races").glob("R*.json"):
+        race = json.loads(path.read_text())
+        if race["round"] > table["round"]:
+            continue  # a result, or a Saturday's sprint, can be out before the table is
         for row in race["result"] + race.get("sprint", []):
             drivers[row["code"]] += row["points"]
             teams[row["team"]] += row["points"]
-    table = read(str(season), "standings.json")
     assert {d["code"]: d["points"] for d in table["drivers"]} == {d["code"]: drivers[d["code"]] for d in table["drivers"]}
     assert {t["team"]: t["points"] for t in table["teams"]} == {t["team"]: teams[t["team"]] for t in table["teams"]}
 
@@ -110,10 +119,25 @@ def test_results_add_up_to_the_official_standings(season):
 def test_season_file_adds_up_to_the_official_standings(season):
     """The title calculator counts from season.json alone."""
     data, table = read(str(season), "season.json"), read(str(season), "standings.json")
-    points = Counter({code: sum(r["points"] for r in d["rounds"]) for code, d in data["drivers"].items()})
-    for scored in data["sprints"].values():
-        points.update(scored)
+    points = Counter({code: sum(r["points"] for r in d["rounds"] if r["round"] <= table["round"]) for code, d in data["drivers"].items()})
+    for rnd, sprint in data["sprints"].items():
+        if int(rnd) <= table["round"]:
+            points.update(dict(zip(sprint["order"], sprint["points"])))
     assert {code: n for code, n in points.items() if n} == {d["code"]: d["points"] for d in table["drivers"] if d["points"]}
+
+
+@pytest.mark.parametrize("season", SEASONS)
+def test_everyone_who_stopped_has_a_place_to_go_back_to(season):
+    data = read(str(season), "season.json")
+    starters = Counter(r["round"] for d in data["drivers"].values() for r in d["rounds"])
+    for code, d in data["drivers"].items():
+        for r in d["rounds"]:
+            assert r["finish"].isdigit() != ("was" in r), f"{code} in round {r['round']}"
+            assert 1 <= r.get("was", 1) <= starters[r["round"]], f"{code} in round {r['round']}"
+    for rnd, sprint in data["sprints"].items():
+        cars = len(sprint["order"]) + len(sprint["out"])
+        assert len(set(sprint["order"]) | {o["code"] for o in sprint["out"]}) == cars >= 20, rnd
+        assert all(1 <= o["was"] <= cars + 1 for o in sprint["out"]), rnd
 
 
 def test_every_circuit_can_be_drawn():
