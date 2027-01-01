@@ -52,6 +52,30 @@ test('the replay page: no car, and the circuit’s name high up between the pane
   }
 });
 
+describe('calling a race', () => {
+  it.each(WINDOWS)('in a %i by %i window, podiums stand under the words and inside the page', (vw, vh) => {
+    for (const view of ['podium', 'podiums', 'finish']) {
+      const { car, left, floor, stand, word } = stageLayout(view, vw, vh);
+      expect(car).toBe(0);
+      expect(floor).toBeLessThan(vh);
+      expect(stand).toBeGreaterThan(120);
+      expect(floor - stand * 0.66).toBeGreaterThanOrEqual(92 - 1e-9); // under the top bar and the heading
+      const reach = view === 'podiums' ? stand * 1.05 : stand / 2; // from the middle to the far edge of one, or of two side by side
+      expect(left - reach).toBeGreaterThanOrEqual(0);
+      expect(left + reach).toBeLessThanOrEqual(vw);
+      expect(word.base - word.caps).toBeGreaterThan(56); // the lettering clears the top bar
+      expect(word.base).toBeLessThan(floor - stand * 0.4); // and shows over everyone's shoulders
+    }
+  });
+
+  test('the wall stays as it is for the score, and the floor in every step', () => {
+    for (const [vw, vh] of WINDOWS) {
+      expect(stageLayout('score', vw, vh)).toEqual(stageLayout('finish', vw, vh));
+      for (const view of ['podiums', 'finish']) expect(stageLayout(view, vw, vh).floor).toBe(stageLayout('podium', vw, vh).floor);
+    }
+  });
+});
+
 describe('fitWord', () => {
   it.each(TEAMS.map((t) => t.name))('fits %s into every window', (name) => {
     for (const [vw, vh] of WINDOWS) {

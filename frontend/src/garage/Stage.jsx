@@ -48,10 +48,12 @@ export default function Stage({ ref, team, name = team.name, view, cars = [], ca
   const word = fitWord(ems ?? STRETCHES.map(() => 1), name.length, layout.word.width, layout.word.caps);
   const vars = { ...themeVars(team), ...stageVars(layout, word, vw) };
 
-  // The rest of the page lines up with the floor too.
+  // The rest of the page lines up with the floor too, and a podium's size comes from here.
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty('--floor', `${layout.floor}px`);
-  }, [layout.floor]);
+    const page = document.documentElement.style;
+    page.setProperty('--floor', `${layout.floor}px`);
+    if (layout.stand) page.setProperty('--stand', `${layout.stand}px`);
+  }, [layout.floor, layout.stand]);
 
   return (
     <div className={`stage${waking ? ' waking' : ''}`} ref={ref} style={vars} data-view={view}>
