@@ -132,7 +132,7 @@ test('a best moment plays on the big screen, with the camera on the driver', { t
   await expect(screen).toBeInViewport();
 });
 
-test('play: the calculator recounts the title and the daily circuit remembers your answer', async ({ page }) => {
+test('play: the calculator recounts the title, and both tiles lead to a page of their own', async ({ page }) => {
   await choose(page, 'haas', 'OCO');
   await page.goto('./');
   const title = page.locator('.calc-tile');
@@ -143,12 +143,12 @@ test('play: the calculator recounts the title and the daily circuit remembers yo
   await expect(title.locator('li.mine')).toContainText('OCO');
 
   const daily = page.locator('.daily-tile');
-  await expect(daily.getByRole('status')).toHaveText('Where is this?');
-  await daily.getByRole('button').first().click();
-  await expect(daily.getByRole('status')).toHaveText(/^(Right: |It’s )/);
-  const verdict = await daily.getByRole('status').textContent();
-  await page.reload();
-  await expect(daily.getByRole('status')).toHaveText(verdict);
+  await expect(daily).toContainText(/Where is this\?|Whose season is this\?|Which race is this\?|Who made the podium\?/);
+  await expect(daily).toContainText('Five tries');
+  await daily.click({ position: { x: 100, y: 120 } });
+  await expect(page).toHaveURL(/play\/daily$/);
+  await expect(page.getByText(/^Daily challenge No\. \d+$/)).toBeVisible();
+  await page.goBack();
 
   await title.getByRole('button', { name: 'Only wins' }).click();
   await title.click({ position: { x: 200, y: 20 } }); // the whole tile leads to the calculator, with what's on show
@@ -197,7 +197,7 @@ test('no style sheet fights an animation', async ({ page }) => {
   await page.getByRole('button', { name: 'Charles Leclerc' }).click();
   await expect(page.locator('.watch')).toBeVisible();
   expect(await fights()).toEqual([]);
-  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li', 'play/title/2025?count=wins': '.standing li' })) {
+  for (const [address, first] of Object.entries({ replay: '.circuits > li', 'replay/2026/9': '.tower', 'predict/2026': '.race-table tbody tr', 'predict/2026/23': '.board li', 'play/title/2025?count=wins': '.standing li', 'play/daily/30': '.answers li' })) {
     await page.goto(address);
     await expect(page.locator(first).first()).toBeVisible();
     expect(await fights(), address).toEqual([]);

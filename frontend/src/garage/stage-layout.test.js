@@ -67,6 +67,27 @@ test('the title: the podium of a season clear of the champion’s name, whether 
   }
 });
 
+test('the daily challenge: the picture beside what’s asked or under it, and the answer’s name clear of it', () => {
+  for (const [vw, vh] of [...WINDOWS, [1366, 650], [1360, 900], [1359, 900], [901, 700]]) {
+    const { car, floor, word } = stageLayout('daily', vw, vh);
+    expect(car).toBe(0);
+    expect(word.base - word.caps).toBeGreaterThanOrEqual(74); // under the top bar
+    expect(word.base).toBeLessThan(floor);
+    const upright = vw <= 900 && vw / vh <= 5 / 4;
+    if (upright) { // the picture starts 130 pixels below the bar
+      expect(word.base).toBeLessThan(74 + 130);
+      expect(floor - 74 - 130).toBeGreaterThan(200);
+    } else { // it starts after two fifths of the page
+      expect(gutter(vw) + word.width).toBeLessThanOrEqual(gutter(vw) + (vw - gutter(vw) * 2 - 34) * 0.41 + 1e-9);
+      expect(floor).toBeGreaterThanOrEqual(420); // everything beside it fits, and a low window scrolls
+    }
+  }
+});
+
+test('the daily challenge: the answers show under the picture, unless the window is low', () => {
+  for (const [vw, vh] of [[1440, 900], [1920, 1080], [1280, 720], [1366, 768], [390, 844], [412, 915], [820, 1180]]) expect(vh - stageLayout('daily', vw, vh).floor).toBeGreaterThan(200);
+});
+
 describe('calling a race', () => {
   it.each([...WINDOWS, [1366, 650], [1366, 600], [1280, 570]])('in a %i by %i window, podiums stand under the words and inside the page', (vw, vh) => {
     for (const view of ['podium', 'podium-ahead', 'podiums', 'podiums-ahead', 'finish']) {
