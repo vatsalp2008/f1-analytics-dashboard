@@ -49,6 +49,12 @@ h1:focus { outline: none; } /* focused by script when a page opens, to announce 
   transition: background .2s, border-color .2s, color .2s;
 }
 .pill:hover { background: #fff; color: #08090b; border-color: #fff; }
+
+/* a circuit, from the Outline icon */
+.outline path { fill: none; stroke: var(--acc); stroke-width: 9; stroke-linejoin: round; }
+.outline.draw path { stroke-width: 6; stroke-dasharray: 1; animation: trace 4.5s var(--ease) both; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--pool) 80%, transparent)); }
+@keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
 .message { min-height: 60vh; display: grid; place-content: center; gap: 18px; justify-items: center; padding: 0 var(--gut); text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {

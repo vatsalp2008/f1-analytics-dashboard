@@ -8,6 +8,8 @@
 import { unpackSteps } from './decode';
 
 const LEVEL = 30; // metres: the order can take a moment to catch up with a pass
+const PARKED = 120; // seconds a retired car stays where it stopped
+export const GARAGE = 120; // seconds in the pits, outside a red flag, that mean repairs
 
 /** Last index i with list[i] <= value (the list only rises), or -1. */
 export function lastAtOrBefore(list, value, from = 0, to = list.length) {
@@ -51,6 +53,25 @@ class Road {
   }
 }
 
+/**
+ * Each car's pit stops: [{enters, leaves, lap, stopped, tyre}], with `stopped` in seconds and the
+ * tyre it left on (null where that isn't known, or nothing changed). Visits during a red flag
+ * aren't stops, and nor is driving through: behind some safety cars the whole field did (2025 Canada).
+ */
+function pitStops({ cars, pits, tyres, cautions }) {
+  const stops = cars.map(() => []);
+  for (const [enters, leaves, car, lap, stopped] of pits) {
+    const sets = tyres[cars[car].code] ?? [];
+    const next = sets.findIndex(([, first], i) => i > 0 && first === lap + 1);
+    const [before, after] = [sets[next - 1], sets[next]];
+    const same = next > 0 && before[0] === after[0] && after[2] === before[2] + after[1] - before[1];
+    const red = cautions.some(([from, to, kind]) => kind === 'RED' && enters > from - 60 && enters < to);
+    if (red || (stopped === null && (same || next < 0) && leaves - enters < GARAGE)) continue;
+    stops[car].push({ enters, leaves, lap, stopped, tyre: next > 0 && !same && after[0] !== '?' ? after[0] : null });
+  }
+  return stops;
+}
+
 export class ReplayModel {
   constructor(story, steps) {
     this.story = story;
@@ -65,6 +86,7 @@ export class ReplayModel {
     this.road = new Road(story.track, true);
     this.pitRoad = new Road(story.track.pitLane, false);
     this.pitLaps = story.cars.map((c) => new Set(c.pitLaps));
+    this.stops = pitStops(story);
     // When each car took the flag, for those that did
     this.finished = story.cars.map((c, i) => (/^\d+$/.test(c.finish) && c.out === null ? { time: this.laps[i].at(-1), laps: this.laps[i].length - 1 } : null));
     this.standing = { t: Infinity, next: 0, place: null };
@@ -83,7 +105,8 @@ export class ReplayModel {
   /** The stored samples around a moment: index, how far to the next, and the four values to draw a curve through. */
   around(car, t) {
     const { hz, samples } = this.story;
-    const f = Math.min(Math.max((t - this.start) * hz, 0), samples - 1.001);
+    const until = Math.min(t, this.cars[car].out ?? Infinity); // a retired car may be craned away: leave it where it stopped
+    const f = Math.min(Math.max((until - this.start) * hz, 0), samples - 1.001);
     const i = Math.floor(f);
     const at = (j) => this.steps[car * samples + Math.min(Math.max(j, 0), samples - 1)];
     return [at(i - 1), at(i), at(i + 1), at(i + 2), f - i];
@@ -121,10 +144,16 @@ export class ReplayModel {
     return this.start + (i - from + (wanted - this.steps[i]) / (this.steps[i + 1] - this.steps[i])) / hz;
   }
 
-  /** A car leaves the picture once it has retired. */
+  /** Still in the race. */
   running(car, t) {
     const { out } = this.cars[car];
     return out === null || t < out;
+  }
+
+  /** To be drawn: cars still running, and for a while the ones that have just stopped. */
+  seen(car, t) {
+    const { out } = this.cars[car];
+    return out === null || (out > 0 && t < out + PARKED);
   }
 
   /** Running order: car indexes, first to last, with retired cars at the back. */
@@ -150,6 +179,24 @@ export class ReplayModel {
 
   leaderLapAt(t) {
     return Math.max(...this.laps.map((_, i) => this.lapAt(i, t)));
+  }
+
+  /** When the first car began a lap, counting from 1. */
+  lapStart(lap) {
+    return Math.min(...this.laps.map((starts) => (starts.length > lap ? starts[lap - 1] : Infinity)));
+  }
+
+  /** The laps a car has finished so far: {last, best}, each {lap, time}, or null before the first. */
+  lapTimesAt(car, t) {
+    const starts = this.laps[car];
+    let [last, best] = [null, null];
+    for (let lap = 1; lap < starts.length && starts[lap] <= t; lap += 1) {
+      const time = starts[lap] - starts[lap - 1];
+      if (time <= 0) continue; // never finished
+      last = { lap, time };
+      if (!best || time < best.time) best = last;
+    }
+    return last && { last, best };
   }
 
   /**
@@ -179,6 +226,11 @@ export class ReplayModel {
     const lap = this.lapAt(car, t);
     const set = (this.story.tyres[this.cars[car].code] ?? []).findLast(([, first], i) => i === 0 || first <= lap);
     return set ? { compound: set[0], age: Math.max(0, lap - set[1]) + set[2] } : null;
+  }
+
+  /** In the pit lane, by the timing. */
+  pittingAt(car, t) {
+    return this.story.pits.some(([enters, leaves, who]) => who === car && t >= enters && t < leaves);
   }
 
   /** "SC", "VSC", "RED" or null. */

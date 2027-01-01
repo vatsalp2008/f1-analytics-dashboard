@@ -11,16 +11,20 @@ function wait({ session, live }, now) {
   return hours ? `in ${count(hours, 'hour')}` : `in ${count(minutes, 'minute')}`;
 }
 
-export default function TopBar({ team, driver, name, next, place, now }) {
+/** The brand, the next race, a way `home` to the dashboard from elsewhere, and whose garage this is. */
+export default function TopBar({ team, driver, name, next, place, now, home = false }) {
   return (
     <header className="bar">
-      <Link className="brand wide" to="/">F1 Analytics</Link>
+      <Link className="brand wide" to="/" aria-label="F1 Analytics, home">F1<span> Analytics</span></Link>
       <span className="sp" />
       {next && <span className="next">{place} <b>{wait(next, now)}</b></span>}
-      <Link className="me" to="/start" aria-label={`${name}, ${team.name}. Change team or driver`}>
-        <span className="face"><img src={driverImage(driver)} alt="" /></span>
-        <span><b>{name}</b><small>{team.name}</small></span>
-      </Link>
+      {home && team && <Link className="pill" to="/">Dashboard</Link>}
+      {team ? (
+        <Link className="me" to="/start" aria-label={`${name}, ${team.name}. Change team or driver`}>
+          <span className="face"><img src={driverImage(driver)} alt="" /></span>
+          <span><b>{name}</b><small>{team.name}</small></span>
+        </Link>
+      ) : <Link className="pill" to="/start">Pick your team</Link>}
     </header>
   );
 }

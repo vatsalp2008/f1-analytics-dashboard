@@ -3,7 +3,9 @@
  *
  *   const view = new TrackView(container, model, { accent: '#ff2b1c', favourite: 'LEC' });
  *   view.render(t, dt);            // race time in seconds, real seconds since the last frame
- *   view.setMode('follow');        // 'track' or 'follow'; dragging switches to a free look
+ *   view.setMode('follow');        // 'track', 'follow' or 'free'; dragging also switches to a free look, and calls onFree
+ *   view.follow(3);                // the car to follow; null for the favourite's, or else the leader's
+ *   view.carAt(x, y);              // the car drawn at a point, or null
  *
  * FlatView has the same methods, for browsers without 3D.
  */
@@ -22,23 +24,33 @@ const WIDTH = 3; // of the track, in world units: wider than life, so it reads f
 const PIT_WIDTH = 0.9;
 const TRAIL = 18; // pieces in a car's light trail
 const TRAIL_STEP = 0.16; // seconds between them
-const SWAY = 0.26; // how far the overview swings to either side, radians
+const SWAY = 0.16; // how far the overview swings to either side, radians
+const TILTS = [0.6, 0.68, 0.76, 0.84, 0.92, 1]; // heights to look from, radians above the horizon: low shows the hills, high the shape
 const FAR_FOV = 36; // the overview's field of view, degrees
 const NEAR_FOV = 54; // and when following a car
-const MARGIN = 58; // pixels kept clear above and below the overview, for the page's buttons and the drivers' names
+const FLAG_COLORS = { SC: '#ffd400', VSC: '#ffd400', RED: '#ff2336' };
+const PARKED_COLOR = '#63666d';
+const ASIDE = 13; // metres from the middle of the road, where a retired car is parked
+const TOUCH = 24; // pixels: how near a car a click counts as on it
+const SWIPE = 8; // pixels a finger moves before it's turning the picture
+const NO_PAD = { left: 0, right: 0, top: 0, bottom: 0 };
 const UP = new THREE.Vector3(0, 1, 0);
+const WHITE = new THREE.Color('#ffffff');
 
 export default class TrackView {
-  constructor(container, model, { accent = '#ffffff', favourite = null, reduced = false, labels = 'leaders', inset = 0, font = 'Archivo, sans-serif' } = {}) {
-    Object.assign(this, { container, model, reduced, font, inset }); // inset: pixels on the left kept clear for the page's own lists
+  /** `pad`: pixels on each side kept clear of the track, for the page's own lists. `explore`: the wheel and two fingers zoom. */
+  constructor(container, model, { accent = '#ffffff', favourite = null, reduced = false, labels = 'leaders', pad = NO_PAD, explore = false, font = 'Archivo, sans-serif' } = {}) {
+    Object.assign(this, { container, model, reduced, font, pad });
     this.showLabels = labels; // 'leaders', 'mine' or false
     this.mode = 'track';
     this.free = false;
+    this.subject = null;
     this.clock = 0;
+    this.tags = []; // the labels drawn last, in pixels
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:pan-y';
+    this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%';
     container.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(FAR_FOV, 1, 0.3, 1500);
@@ -53,13 +65,36 @@ export default class TrackView {
     this.setAccent(accent);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    Object.assign(this.controls, { enableDamping: true, enablePan: false, enableZoom: false, minPolarAngle: 0.35, maxPolarAngle: 1.42 });
-    this.controls.addEventListener('start', () => { this.free = true; this.onFree?.(); });
+    Object.assign(this.controls, { enableDamping: true, enablePan: explore, enableZoom: explore, zoomToCursor: explore, minPolarAngle: 0.25, maxPolarAngle: 1.42 });
+    this.renderer.domElement.style.touchAction = ''; // the controls take every gesture: leave it to the page to say which ones it needs
+    this.noticeTurning(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('webglcontextlost', () => setTimeout(() => { if (!this.gone && this.renderer.getContext().isContextLost()) this.onLost?.(); }, 1500));
 
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
     this.resize();
     this.snapToOverview();
+  }
+
+  /** Turning or zooming the picture is a free look. A click isn't, and nor is a swipe up or down where that scrolls the page. */
+  noticeTurning(canvas) {
+    const fingers = new Map(); // where each went down
+    let turning = false;
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') fingers.set(e.pointerId, [e.clientX, e.clientY]); }, true);
+    canvas.addEventListener('pointermove', (e) => {
+      const from = fingers.get(e.pointerId);
+      if (!from || turning) return;
+      const [sideways, upright] = [Math.abs(e.clientX - from[0]), Math.abs(e.clientY - from[1])];
+      turning = fingers.size > 1 || sideways > SWIPE || (upright > SWIPE && getComputedStyle(canvas).touchAction === 'none');
+    }, true);
+    for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, (e) => fingers.delete(e.pointerId), true);
+    this.controls.addEventListener('start', () => { turning = fingers.size === 0; }); // the mouse means it from the first pixel
+    this.controls.addEventListener('end', () => { turning = false; });
+    this.controls.addEventListener('change', () => {
+      if (!turning || this.free) return;
+      this.free = true;
+      this.onFree?.();
+    });
   }
 
   /** Race metres to world units. */
@@ -162,11 +197,13 @@ export default class TrackView {
     this.trail.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.trail.setAttribute('fade', new THREE.BufferAttribute(fade, 1));
     this.trail.setIndex(index);
-    const trails = new THREE.Mesh(this.trail, new THREE.ShaderMaterial({
+    this.trails = new THREE.ShaderMaterial({
+      uniforms: { strength: { value: 0.8 } },
       vertexShader: 'attribute vec3 color; attribute float fade; varying vec4 vC; void main() { vC = vec4(color, fade); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb * 1.25, vC.a * .8); }',
+      fragmentShader: 'uniform float strength; varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb * 1.25, vC.a * strength); }',
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    }));
+    });
+    const trails = new THREE.Mesh(this.trail, this.trails);
     trails.frustumCulled = false;
     this.scene.add(trails);
 
@@ -180,8 +217,20 @@ export default class TrackView {
   }
 
   setAccent(accent) {
-    for (const m of [this.glow, this.veil, this.ground, this.kerb, this.beam.material]) m.uniforms.color.value.set(accent);
-    this.edge.color.set(accent).lerp(new THREE.Color('#ffffff'), 0.35);
+    this.accent = new THREE.Color(accent);
+    for (const m of [this.ground, this.kerb, this.beam.material]) m.uniforms.color.value.copy(this.accent);
+    this.tint = null;
+    this.paint(1);
+  }
+
+  /** The track's edges glow in the team's colour, or a flag's; close up they're white lines. `part` is how far to go towards it. */
+  paint(part, near = false) {
+    const goal = this.caution ? new THREE.Color(FLAG_COLORS[this.caution]) : this.accent;
+    this.tint = (this.tint ?? goal.clone()).lerp(goal, part);
+    for (const m of [this.glow, this.veil]) m.uniforms.color.value.copy(this.tint);
+    const white = near && !this.caution ? 0.94 : 0.35;
+    this.white = (this.white ?? white) + (white - (this.white ?? white)) * part;
+    this.edge.color.copy(this.tint).lerp(WHITE, this.white);
     this.laneEdge.color.copy(this.edge.color);
   }
 
@@ -197,9 +246,31 @@ export default class TrackView {
     }
   }
 
-  /** The car the camera follows: the chosen driver's, or else the leader's when there isn't one in this race. */
+  follow(car) {
+    if (car === this.subject) return;
+    this.subject = car;
+    this.blend = 0; // fly over to it
+    this.named = null;
+  }
+
+  /** The car the camera follows: the one asked for, or the favourite's, or the leader's when that isn't in this race. */
   target(t) {
-    return this.cars[this.favourite ?? this.model.orderAt(t)[0]];
+    return this.cars[this.subject ?? this.favourite ?? this.model.orderAt(t)[0]];
+  }
+
+  /** The car whose label or body is at this point of the picture, or null. */
+  carAt(x, y) {
+    const tag = this.tags.find((l) => Math.abs(l.x - x) < l.w && Math.abs(l.y - y) < l.h);
+    if (tag) return tag.i;
+    const v = new THREE.Vector3();
+    let [nearest, away] = [null, TOUCH];
+    for (const { i, group } of this.cars) {
+      if (!group.visible) continue;
+      v.copy(group.position).project(this.camera);
+      const d = Math.hypot(((v.x + 1) * this.width) / 2 - x, ((1 - v.y) * this.height) / 2 - y);
+      if (v.z < 1 && d < away) [nearest, away] = [i, d];
+    }
+    return nearest;
   }
 
   resize() {
@@ -207,29 +278,39 @@ export default class TrackView {
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    if (this.inset) this.camera.setViewOffset(w, h, -this.inset / 2, 0, w, h);
-    else this.camera.clearViewOffset();
+    const { left, right, top, bottom } = this.pad;
+    this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h); // centred in the part that's clear
     this.camera.updateProjectionMatrix();
     this.width = w;
     this.height = h;
     this.labelSize = Math.min(24, Math.max(17, h * 0.05));
-    this.distance = this.fitDistance();
+    this.fitOverview();
+    this.onResize?.();
+  }
+
+  /** Look from as high up as shows the circuit's shape without having to go further away. */
+  fitOverview() {
+    const views = TILTS.map((tilt) => [tilt, this.fitDistance(tilt)]);
+    const nearest = Math.min(...views.map(([, distance]) => distance));
+    [this.tilt, this.distance] = views.findLast(([, distance]) => distance < nearest * 1.03);
   }
 
   /** How far back the overview camera must be for the whole track to fit, wherever it sways to. */
-  fitDistance() {
+  fitDistance(tilt) {
     const probe = this.camera.clone();
     probe.fov = FAR_FOV;
     probe.updateProjectionMatrix();
     const v = new THREE.Vector3();
-    const tall = 1 - 2 * Math.min(MARGIN / this.height, 0.15);
+    const { left, right, top, bottom } = this.pad;
+    const [x0, x1] = [(left * 2) / this.width - 0.95, 0.95 - (right * 2) / this.width];
+    const [y0, y1] = [(bottom * 2) / this.height - 1, 1 - (top * 2) / this.height];
     const fits = (distance) => (this.reduced ? [0] : [-SWAY, 0, SWAY]).every((sway) => {
-      this.overviewPosition(distance, this.azimuth + sway, probe.position);
+      this.overviewPosition(distance, this.azimuth + sway, tilt, probe.position);
       probe.lookAt(0, LIFT, 0);
       probe.updateMatrixWorld(true);
       return this.points.every((p) => {
         v.copy(p).project(probe);
-        return v.x < 0.95 && v.x > -0.95 + (this.inset * 2) / this.width && Math.abs(v.y) < tall;
+        return v.x > x0 && v.x < x1 && v.y > y0 && v.y < y1;
       });
     });
     let lo = 20;
@@ -242,40 +323,52 @@ export default class TrackView {
     return hi;
   }
 
-  overviewPosition(distance, azimuth, out = new THREE.Vector3()) {
-    const tilt = 0.6; // radians above the horizon
+  overviewPosition(distance, azimuth, tilt, out = new THREE.Vector3()) {
     return out.set(Math.sin(azimuth) * Math.cos(tilt), Math.sin(tilt), Math.cos(azimuth) * Math.cos(tilt)).multiplyScalar(distance);
   }
 
   snapToOverview() {
-    this.overviewPosition(this.distance, this.azimuth, this.camera.position);
+    this.overviewPosition(this.distance, this.azimuth, this.tilt, this.camera.position);
     this.controls.target.set(0, LIFT, 0);
     this.camera.lookAt(this.controls.target);
     this.look = this.controls.target.clone();
   }
 
-  setInset(inset) {
-    this.inset = inset;
+  setPad(pad) {
+    this.pad = pad;
     this.resize();
   }
 
   setMode(mode) {
+    this.free = mode === 'free';
+    if (this.free) return; // look around from here
     this.mode = mode;
-    this.free = false;
     this.blend = 0; // ease the camera across to its new job
+  }
+
+  /** Draw fewer pixels, for a slower device. False if there are none to spare. */
+  coarser() {
+    const now = this.renderer.getPixelRatio();
+    if (now <= 1) return false;
+    this.renderer.setPixelRatio(Math.max(1, now * 0.7));
+    this.resize();
+    return true;
   }
 
   render(t, dt = 0.016) {
     const { model } = this;
     this.clock += dt;
-    const near = this.mode === 'follow' && !this.free;
-    const scale = near ? 1.9 : Math.min(11, Math.max(2, this.camera.position.length() / 21));
+    this.caution = model.cautionAt(t);
+    const near = this.mode === 'follow' && model.seen(this.target(t).i, t);
+    const scale = Math.min(11, Math.max(near ? 1.9 : 2, this.camera.position.distanceTo(this.controls.target) / 21));
     this.size = this.size ? this.size + (scale - this.size) * Math.min(1, dt * 3) : scale;
     const jumped = this.last === undefined || Math.abs(t - this.last) > 2;
     this.last = t;
     this.moveCars(t, dt, near, jumped);
     const light = near ? 0.32 : 1; // close up, the glow would drown the cars
     for (const m of [this.glow, this.veil]) m.uniforms.strength.value += (light - m.uniforms.strength.value) * Math.min(1, dt * 3);
+    this.trails.uniforms.strength.value = near ? 0.3 : 0.8;
+    this.paint(jumped ? 1 : Math.min(1, dt * 4), near);
     this.updateLabels(t, near, model);
     this.updateBeam(near);
     this.updateCamera(t, dt, near, jumped);
@@ -290,19 +383,29 @@ export default class TrackView {
     const probe = {};
     const places = this.cars.map((car) => {
       const { pits } = car.now;
-      if (!model.running(car.i, t)) return null;
+      if (!model.seen(car.i, t)) return null;
       model.place(car.i, t, car.now);
       car.changed = pits !== undefined && pits !== car.now.pits && !jumped;
       return car.now;
     });
-    const offset = this.sideways.update(t, places);
+    const offset = this.sideways.update(t, places.map((place, i) => (model.running(i, t) ? place : null)));
 
     for (const car of this.cars) {
       const { i, group, now } = car;
       const base = i * (TRAIL + 1) * 6;
       group.visible = Boolean(places[i]);
-      if (!group.visible) { trail.fill(0, base, base + (TRAIL + 1) * 6); continue; }
-      const across = near ? offset[i] : 0; // from far away the cars are drawn too big for it to help
+      const parked = !model.running(i, t);
+      if (group.visible && car.parked !== parked) {
+        car.parked = parked;
+        car.body.material.color.set(parked ? PARKED_COLOR : model.cars[i].color);
+        car.body.material.emissive.copy(car.body.material.color);
+        car.halo.visible = !parked;
+      }
+      if (!group.visible || parked) trail.fill(0, base, base + (TRAIL + 1) * 6);
+      if (!group.visible) continue;
+      const { out } = model.cars[i];
+      const aside = out === null || now.pits ? 0 : Math.min(1, Math.max(0, 1 + (t - out) / 4)); // off the road over its last few seconds
+      const across = (near ? offset[i] : 0) * (1 - aside) + ASIDE * (Math.sign(offset[i]) || 1) * aside; // from far away the cars are drawn too big for room between them to help
       was.copy(group.position);
       this.world(now.x - now.dy * across, now.y + now.dx * across, now.z, group.position);
       group.position.y += 0.05;
@@ -315,9 +418,11 @@ export default class TrackView {
       group.rotation.y = Math.atan2(-car.heading.z, car.heading.x);
       group.scale.setScalar(this.size * (i === this.favourite ? 1.18 : 1));
       car.halo.scale.setScalar(near ? 1.1 : 1.2);
-      car.halo.material.opacity = near ? 0.16 : 0.85;
+      const beside = near ? 0 : this.cars.filter((o) => o !== car && o.group.visible && o.group.position.distanceToSquared(group.position) < this.size ** 2).length;
+      car.halo.material.opacity = near ? 0.16 : 0.85 / (1 + beside * 0.7); // lights that overlap add up: on the grid they'd turn white
       car.body.material.emissiveIntensity = near ? 0.03 : 0.3;
 
+      if (parked) continue;
       // The trail walks back from the car along the way it came
       const w = this.size * (near ? 0.04 : 0.085);
       for (let k = 0; k <= TRAIL; k += 1) {
@@ -335,7 +440,7 @@ export default class TrackView {
     if (!this.named || this.clock - this.namedAt > 0.25) {
       this.namedAt = this.clock;
       this.named = new Set(near || this.showLabels === 'mine' ? [] : model.orderAt(t).slice(0, 3));
-      if (this.favourite !== null) this.named.add(this.favourite);
+      for (const mine of [this.favourite, this.subject]) if (mine !== null) this.named.add(mine);
       if (near) {
         const me = this.target(t).group.position;
         for (const c of this.cars) if (c.group.position.distanceTo(me) < 16) this.named.add(c.i);
@@ -371,6 +476,7 @@ export default class TrackView {
       l.c.lift += (-lift / l.px - l.c.lift) * 0.2;
       l.c.label.center.set(0.5, l.c.lift);
     }
+    this.tags = taken.map(({ x, y, w, px }, k) => ({ i: shown[k].c.i, x: this.width / 2 + x, y: this.height / 2 - y - px / 2, w, h: px / 2 + 2 }));
   }
 
   updateBeam(near) {
@@ -383,26 +489,30 @@ export default class TrackView {
   }
 
   updateCamera(t, dt, near, jumped) {
-    this.controls.enabled = true;
-    if (this.free) { this.controls.update(); return; }
+    const car = near ? this.target(t) : null;
+    const fov = near ? NEAR_FOV : FAR_FOV;
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3.5);
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.free) {
+      this.ride(car, dt, jumped);
+      this.controls.update();
+      return;
+    }
+    this.riding = null;
     this.blend = Math.min(1, (this.blend ?? 1) + dt / 1.4);
     const goal = new THREE.Vector3();
     const look = new THREE.Vector3();
-    const car = near ? this.target(t) : null;
-    if (car?.group.visible) {
+    if (car) {
       this.chase = (this.chase ?? car.heading.clone()).lerp(car.heading, Math.min(1, dt * 1.8)).normalize();
       goal.copy(car.group.position).addScaledVector(this.chase, -3.1).addScaledVector(UP, 1.12);
       look.copy(car.group.position).addScaledVector(this.chase, 5).addScaledVector(UP, 0.2);
     } else {
       const sway = this.reduced ? 0 : Math.sin(this.clock * 0.13) * SWAY;
-      this.overviewPosition(this.distance, this.azimuth + sway, goal);
+      this.overviewPosition(this.distance, this.azimuth + sway, this.tilt, goal);
       look.set(0, LIFT, 0);
       this.chase = null;
-    }
-    const fov = car ? NEAR_FOV : FAR_FOV;
-    if (Math.abs(this.camera.fov - fov) > 0.05) {
-      this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3.5);
-      this.camera.updateProjectionMatrix();
     }
     let ease = this.blend < 1 ? Math.min(1, dt * (1.2 + this.blend * 6)) : Math.min(1, dt * (near ? 7 : 5));
     if (jumped && near && this.blend === 1) ease = 1; // already following: go straight to the new place
@@ -412,7 +522,24 @@ export default class TrackView {
     this.controls.target.copy(this.look);
   }
 
+  /** Looking around a followed car: the camera travels with it, and comes to circle the car itself. */
+  ride(car, dt, jumped) {
+    this.controls.enablePan = this.controls.enableZoom && !car;
+    this.controls.zoomToCursor = this.controls.enablePan;
+    this.controls.minDistance = car ? 1.6 : 12;
+    this.controls.maxDistance = car ? 70 : this.distance * 1.5;
+    if (!car) { this.riding = null; return; }
+    const { position } = car.group;
+    if (this.riding?.car === car) {
+      const moved = position.clone().sub(this.riding.at);
+      this.camera.position.add(moved);
+      this.controls.target.add(moved).lerp(position, jumped ? 1 : Math.min(1, dt * 3));
+    }
+    this.riding = { car, at: position.clone() };
+  }
+
   dispose() {
+    this.gone = true;
     this.observer.disconnect();
     this.controls.dispose();
     this.scene.traverse((o) => {

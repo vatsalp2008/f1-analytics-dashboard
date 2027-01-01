@@ -6,24 +6,28 @@ import { setChoice, useChoice } from '../utils/choice';
 import { lastName } from '../utils/format';
 import { gsap, useGSAP, useReducedMotion } from '../utils/motion';
 import PickDriver, { DriverPair } from './PickDriver';
+import PickRace from './PickRace';
 import PickTeam from './PickTeam';
 import Stage from './Stage';
 import { useSeason } from './useSeason';
 import '../styles/garage.css';
 
-/** Which screen an address shows, and whose garage it is. */
+/** Which screen an address shows, and whose garage it is. Choosing a race works without having chosen a team. */
 function screenFor(pathname, choice) {
   const picking = matchPath('/start/:team', pathname);
   if (picking) return { view: 'pick', team: teamById(picking.params.team) };
-  if (pathname === '/') return { view: 'dash', team: teamById(choice?.team) };
+  const mine = teamById(choice?.team);
+  const races = matchPath('/replay/:season?', pathname);
+  if (races) return { view: 'races', team: mine, year: Number(races.params.season) || null };
+  if (pathname === '/') return { view: 'dash', team: mine };
   return { view: 'start', team: null };
 }
 
 /**
- * Choosing a team, choosing a driver and the dashboard are one place: the lane
+ * Choosing a team, a driver and a race, and the dashboard, are one place: the lane
  * you pick grows into the team's garage, and the roller door comes down and up
  * again between the garage and the dashboard. So one component stays on screen
- * across all three addresses and moves the parts they share.
+ * across all those addresses and moves the parts they share.
  */
 export default function Garage() {
   const { pathname } = useLocation();
@@ -31,7 +35,8 @@ export default function Garage() {
   const choice = useChoice();
   const reduced = useReducedMotion();
   const facts = useSeason();
-  const { view, team } = screenFor(pathname, choice);
+  const { view, team, year = null } = screenFor(pathname, choice);
+  const season = year ?? facts?.year ?? GRID_SEASON; // whose races are on the wall
 
   const [lane, setLane] = useState(null); // the lane that is growing into the stage, while it grows
   const [pointed, setPointed] = useState(null); // the driver being pointed at
@@ -48,7 +53,8 @@ export default function Garage() {
   useEffect(() => {
     if (view === 'start') document.title = 'Pick your team · F1 Analytics';
     if (view === 'pick' && team) document.title = `${team.name}: pick your driver · F1 Analytics`;
-  }, [view, team]);
+    if (view === 'races') document.title = `Watch a ${season} race · F1 Analytics`;
+  }, [view, team, season]);
 
   const pickTeam = (node) => {
     if (reduced) return;
@@ -97,10 +103,11 @@ export default function Garage() {
     if (arriving && stage.current) gsap.fromTo(stage.current.querySelector('.car'), { x: '58vw' }, { x: 0, duration: 1.35, ease: 'power3.out', delay: 0.35, clearProps: 'transform' });
   }, { dependencies: [arriving] });
 
-  if (view !== 'start' && !team) return <Navigate to="/start" replace />;
+  if (!team && (view === 'pick' || view === 'dash')) return <Navigate to="/start" replace />;
 
-  const shown = view === 'dash' ? choice.driver : seen;
+  const shown = view === 'pick' ? seen : choice?.driver;
   const car = team?.drivers.includes(shown) ? shown : team?.drivers[0];
+  const cars = view === 'pick' ? team.drivers : team ? [car] : [];
   const point = (code) => {
     setPointed(code);
     if (code) setSeen(code);
@@ -114,12 +121,13 @@ export default function Garage() {
           current={mine && `${mine.name} and ${lastName(facts.drivers[choice.driver]?.name ?? choice.driver)}`}
         />
       )}
-      {team && (
-        <Stage ref={stage} key={team.id} team={team} view={view} cars={view === 'pick' ? team.drivers : [car]} car={car} number={facts?.drivers[car]?.number} season={GRID_SEASON} waking={arriving}>
+      {view !== 'start' && (
+        <Stage ref={stage} key={team?.id ?? 'nobody'} team={team} name={view === 'races' ? String(season) : undefined} view={view} cars={cars} car={car} number={facts?.drivers[car]?.number} season={GRID_SEASON} waking={arriving}>
           {view === 'pick' && facts && <DriverPair team={team} facts={facts} onPoint={point} onChoose={pickDriver} />}
         </Stage>
       )}
       {view === 'pick' && facts && <PickDriver team={team} facts={facts} pointed={pointed} onChoose={pickDriver} />}
+      {view === 'races' && <PickRace team={team} driver={choice?.driver} facts={facts} year={season} reduced={reduced} />}
       {view === 'dash' && <Dashboard key={`${team.id}-${choice.driver}`} team={team} driver={choice.driver} facts={facts} reduced={reduced} arriving={arriving} />}
       <div className="door" ref={door} aria-hidden="true"><b className="wide">{doorName && `${doorName}’s garage`}</b></div>
     </div>

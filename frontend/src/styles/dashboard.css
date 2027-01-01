@@ -49,46 +49,47 @@
 
 /* ── the big screen ── */
 .watch { container: watch / inline-size; overflow: hidden; }
-.race-view { position: absolute; inset: 0; }
-.race-view::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 250px; background: linear-gradient(90deg, rgba(8, 9, 12, .72) 45%, transparent); pointer-events: none; } /* behind the running order */
+.watch .race-view::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 250px; background: linear-gradient(90deg, rgba(8, 9, 12, .72) 45%, transparent); pointer-events: none; } /* behind the running order */
 .watch > *:not(.race-view) { z-index: 3; }
-.race-picker { position: absolute; left: 11px; top: 9px; max-width: calc(100% - 300px); display: flex; align-items: center; border-radius: 8px; transition: background .2s; }
-.race-picker:hover { background: rgba(255, 255, 255, .12); }
-.race-picker select { appearance: none; min-width: 0; padding: 4px 28px 4px 7px; border: 0; background: none; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
-.race-picker option, .race-picker optgroup { background: #14161b; color: #fff; }
-.race-picker svg { position: absolute; right: 8px; width: 13px; height: 13px; pointer-events: none; }
+.watch .race-picker { position: absolute; left: 11px; top: 9px; max-width: calc(100% - 440px); display: flex; align-items: center; border-radius: 8px; transition: background .2s; }
+.watch .race-picker:hover { background: rgba(255, 255, 255, .12); }
+.watch .race-picker select { appearance: none; min-width: 0; padding: 4px 28px 4px 7px; border: 0; background: none; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; cursor: pointer; field-sizing: content; }
+.watch .race-picker option, .watch .race-picker optgroup { background: #14161b; color: #fff; }
+.watch .race-picker svg { position: absolute; right: 8px; width: 13px; height: 13px; pointer-events: none; }
 .watch .lap { position: absolute; left: 18px; top: 37px; font-size: 14px; color: rgba(255, 255, 255, .86); font-variant-numeric: tabular-nums; pointer-events: none; }
 .watch .flag { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 15px; border-radius: 8px; background: #ffd400; color: #161200; font-weight: 800; font-size: 14px; }
 .watch .flag.red { background: #e3142b; color: #fff; }
 .watch .waiting { position: absolute; inset: 0; display: grid; place-content: center; padding: 0 30px; text-align: center; color: rgba(255, 255, 255, .86); }
-.cameras { position: absolute; right: 16px; top: 15px; display: flex; gap: 8px; }
-.deck { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 12px; }
-.speeds { display: flex; gap: 6px; }
-.key { padding: 7px 13px; border-radius: 99px; background: rgba(8, 9, 12, .62); border: 1px solid rgba(255, 255, 255, .24); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: nowrap; transition: background .2s, color .2s; }
-.key:hover { background: rgba(255, 255, 255, .18); }
-.key[aria-pressed="true"] { background: var(--prim); color: var(--ink); border-color: var(--prim); }
-.key.icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
-.key.icon svg { width: 14px; height: 14px; }
-.scrub { flex: 1; min-width: 0; appearance: none; height: 25px; padding: 10px 0; border-radius: 99px; cursor: pointer; background: linear-gradient(90deg, var(--prim) var(--at, 0%), rgba(255, 255, 255, .28) var(--at, 0%)) content-box; } /* a thin line, easy to hit */
-.scrub::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
-.scrub::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.watch .ways { position: absolute; right: 16px; top: 15px; display: flex; gap: 8px; }
+.watch .ways .key { display: flex; align-items: center; gap: 8px; }
+.watch .ways .key.icon { display: grid; }
+.watch .ways svg { width: 13px; height: 13px; }
+.watch .cameras { position: absolute; right: 186px; top: 15px; display: flex; gap: 8px; }
+.watch .deck { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 12px; }
+.watch .speeds { display: flex; gap: 6px; }
+.watch .order { position: absolute; left: 16px; top: 66px; width: 176px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.watch .order li { display: grid; grid-template-columns: 20px 5px 42px 1fr; gap: 8px; align-items: center; height: 25px; padding-right: 8px; border-radius: 6px; }
+.watch .order li i, .times li i { width: 5px; height: 15px; border-radius: 3px; background: var(--c); }
+.watch .order li b { font-weight: 700; }
+.watch .order li span { text-align: right; white-space: nowrap; color: rgba(255, 255, 255, .82); }
+.watch .order li.mine { background: var(--prim); color: var(--ink); }
+.watch .order li.mine span { color: inherit; }
 
-.order { position: absolute; left: 16px; top: 66px; width: 176px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.order li { display: grid; grid-template-columns: 20px 5px 42px 1fr; gap: 8px; align-items: center; height: 25px; padding-right: 8px; border-radius: 6px; }
-.order li i, .times li i { width: 5px; height: 15px; border-radius: 3px; background: var(--c); }
-.order li b { font-weight: 700; }
-.order li span { text-align: right; white-space: nowrap; color: rgba(255, 255, 255, .82); }
-.order li.mine { background: var(--prim); color: var(--ink); }
-.order li.mine span { color: inherit; }
-
+@container watch (max-width: 719.98px) {
+  .watch .race-picker { max-width: calc(100% - 372px); }
+  .watch .ways .key { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .watch .ways span { display: none; }
+  .watch .cameras { right: 112px; }
+}
 @container watch (max-width: 559.98px) {
-  .race-view { top: 168px; bottom: 100px; }
-  .race-view::after { display: none; }
-  .race-picker { max-width: calc(100% - 22px); }
+  .watch .race-view { top: 168px; bottom: 100px; }
+  .watch .race-view::after { display: none; }
+  .watch .race-picker { max-width: calc(100% - 22px); }
   .watch .flag { top: auto; bottom: 104px; }
-  .cameras { top: auto; right: auto; left: 16px; bottom: 58px; }
-  .deck { left: 16px; right: 16px; }
-  .speeds [data-speed="30"] { display: none; }
+  .watch .ways { top: 66px; flex-direction: column; } /* beside the running order */
+  .watch .cameras { top: auto; right: auto; left: 16px; bottom: 58px; }
+  .watch .deck { left: 16px; right: 16px; }
+  .watch .speeds [data-speed="30"] { display: none; }
 }
 
 /* ── call the podium ── */
@@ -124,9 +125,6 @@
 .daily-tile p { font-size: 14px; line-height: 1.35; }
 .mystery { position: relative; min-height: 0; }
 .mystery svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.outline path { fill: none; stroke: var(--acc); stroke-width: 9; stroke-linejoin: round; }
-.outline.draw path { stroke-width: 6; stroke-dasharray: 1; animation: trace 4.5s var(--ease) both; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--pool) 80%, transparent)); }
-@keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* ── next race and news ── */
 .where { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
