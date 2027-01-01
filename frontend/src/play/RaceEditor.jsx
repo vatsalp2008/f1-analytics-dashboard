@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import FaceCard from '../components/FaceCard';
 import { ChevronDown, Outline } from '../components/Icons';
-import { driverImage } from '../utils/data-source';
 import { count, ordinal } from '../utils/format';
 import { useSliding } from '../utils/useSliding';
 import { stateOf } from './facts';
@@ -92,15 +92,12 @@ export default function RaceEditor({ book, version, race, circuits, mine, carryi
         {people.map((code, place) => {
           const out = place >= finished.length;
           return (
-            <li key={code} style={{ '--c': colors[code] }} data-out={out || undefined} data-first-out={place === finished.length || undefined} data-ghost={code === carrying || undefined}>
-              <button
-                type="button" data-code={code} data-driver={order ? code : undefined} disabled={!order} aria-label={label(code, place)} aria-pressed={up === code || undefined} data-mine={code === mine || undefined} data-shifted={shifted.has(code) || undefined}
+            <li key={code} data-out={out || undefined} data-first-out={place === finished.length || undefined} data-ghost={code === carrying || undefined}>
+              <FaceCard
+                code={code} color={colors[code]} corner={out ? race.out.find((o) => o.code === code)?.finish ?? 'Out' : place + 1} note={out ? ordinal(homeOf(race, code)) : given[place] ?? ''}
+                data-driver={order ? code : undefined} disabled={!order} aria-label={label(code, place)} aria-pressed={up === code || undefined} data-mine={code === mine || undefined} data-shifted={shifted.has(code) || undefined}
                 onClick={() => press(code, place)} onKeyDown={(e) => onKeyDown(e, code, place)}
-              >
-                <img src={driverImage(code, true)} alt="" draggable={false} />
-                <b className="place">{out ? race.out.find((o) => o.code === code)?.finish ?? 'Out' : place + 1}</b>
-                <span><b>{code}</b><small>{out ? ordinal(homeOf(race, code)) : given[place] ?? ''}</small></span>
-              </button>
+              />
             </li>
           );
         })}

@@ -22,6 +22,7 @@ import { championship, changed, fromSearch, isOfficial, letGo, OFFICIAL, orderIn
 import { tookFor, verdict } from './words';
 import '../styles/screen.css';
 import '../styles/podium.css';
+import '../styles/cards.css';
 import '../styles/title.css';
 
 const NOBODY = [null, null, null];

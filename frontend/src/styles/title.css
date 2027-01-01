@@ -87,16 +87,7 @@
   .switch button { padding: 5px 12px; border-radius: 99px; font-size: 14px; font-weight: 600; line-height: 1.3; }
   .switch button[aria-pressed="true"] { background: #fff; color: #08090b; }
   .editor .ways { display: flex; gap: 8px; margin-left: auto; }
-  .cards { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
-  .cards button { position: relative; display: block; width: 100%; height: 86px; border-radius: 10px; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #000), color-mix(in srgb, var(--c) 30%, #000)); user-select: none; touch-action: manipulation; cursor: grab; }
-  .cards img { position: absolute; left: 50%; top: -6px; width: 84px; max-width: none; margin-left: -42px; }
-  .cards .place { position: absolute; left: 6px; top: 5px; font-size: 15px; line-height: 1; font-weight: 800; text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
-  .cards button > span { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; height: 21px; padding: 0 6px; background: rgba(8, 9, 12, .78); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .cards small { font-size: 12px; color: rgba(255, 255, 255, .82); }
-  .cards button[data-mine] > span { background: var(--prim); color: var(--ink); }
-  .cards button[data-mine] small { color: inherit; }
   .cards button[data-shifted] { box-shadow: 0 0 0 2px #fff; }
-  .cards button:hover { filter: brightness(1.14); }
   .cards button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--prim); transform: translateY(-4px); }
   .cards li[data-out] button { background: rgba(255, 255, 255, .09); }
   .cards li[data-out] img { filter: grayscale(1) brightness(.72); }
