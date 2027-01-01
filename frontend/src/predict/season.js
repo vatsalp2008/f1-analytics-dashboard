@@ -47,6 +47,13 @@ export function figures(season) {
   ];
 }
 
+/** Two of these seasons, which start with the latest, to put side by side: this year's and the one before, or after if it's the oldest. A third wouldn't fit on a phone. */
+export function sideBySide(seasons, year) {
+  const at = Math.max(0, seasons.findIndex((s) => s.year === year));
+  const from = Math.max(0, Math.min(at, seasons.length - 2));
+  return seasons.slice(from, from + 2);
+}
+
 /** Who did better by a figure: 'model', 'quali', or null if there's nothing in it. */
 export function better({ model, quali, low = false }) {
   if (model === quali) return null;

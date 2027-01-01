@@ -8,7 +8,7 @@ import { count, lastName } from '../utils/format';
 import { formatDay } from '../utils/race-format';
 import { useSliding } from '../utils/useSliding';
 import { callId, isLocked, nextToCall, tally, useCalls } from './calls';
-import { better, closestFirst, figures, racesOf, WAYS } from './season';
+import { better, closestFirst, figures, racesOf, sideBySide, WAYS } from './season';
 import { useSeasons } from './useSeasons';
 import { lead } from './words';
 import '../styles/screen.css';
@@ -40,9 +40,10 @@ function Standings({ sum, next, team, driver }) {
   );
 }
 
-/** How the model measures up to copying qualifying, every season side by side. */
+/** How the model measures up to copying qualifying, in this season beside the one before. */
 function Figures({ seasons, year }) {
-  const all = seasons.map((season) => ({ year: season.season, races: season.aggregate?.races, rows: figures(season) })).filter(({ rows }) => rows.length);
+  const run = seasons.map((season) => ({ year: season.season, races: season.aggregate?.races, rows: figures(season) })).filter(({ rows }) => rows.length);
+  const all = sideBySide(run, year);
   const shown = all.find((s) => s.year === year) ?? all[0];
   if (!shown) return null;
   const match = shown.rows.find(({ name }) => name.startsWith('Match'));
