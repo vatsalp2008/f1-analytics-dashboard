@@ -26,15 +26,17 @@ def test_classification_orders_finishers_and_maps_status_codes():
         ["HAM", "44", "Lewis Hamilton", "Ferrari", "", 0, 20, "D", "Disqualified", 0],
         ["LEC", "16", "Charles Leclerc", "Ferrari", "DC0000", 2, 1, "1", "Finished", 25],
         ["NOR", "4", "Lando Norris", "McLaren", "FF8000", 1, 19, "R", "Retired", 0],
+        ["BOR", "5", "Gabriel Bortoleto", "Audi", "", 6, 11, "11", "Finished", 0],
         [None, "99", "Ghost", "", "", 3, None, "", "", 0],
     ])
     rows = classification(df, info={"HAM": {"color": "#e80020"}})
-    assert [r["code"] for r in rows] == ["LEC", "NOR", "HAM"]
-    lec, nor, ham = rows
+    assert [r["code"] for r in rows] == ["LEC", "BOR", "NOR", "HAM"]
+    lec, bor, nor, ham = rows
     assert lec["finish"] == "1" and lec["color"] == "#DC0000" and lec["points"] == 25.0
     assert nor["finish"] == "DNF"
     assert ham["finish"] == "DSQ"
-    assert ham["grid"] is None, "a pit-lane start (grid 0) has no grid slot"
+    assert lec["grid"] == 2
+    assert ham["grid"] is None and bor["grid"] is None, "a pit-lane start has no grid slot: it's 0, or a place after the last car's"
     assert ham["color"] == "#e80020", "missing FastF1 colours fall back to OpenF1"
 
 

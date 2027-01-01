@@ -91,6 +91,14 @@ def test_stops_happen_in_the_pit_lane(season, rnd):
         assert [first for _, first, _ in sets] == sorted({first for _, first, _ in sets}), f"{car} changes tyres twice in a lap"
 
 
+@pytest.mark.parametrize("season,rnd", RACES)
+def test_everyone_has_a_slot_of_their_own_on_the_grid(season, rnd):
+    race = read(str(season), "races", f"R{rnd:02d}.json")
+    for rows in (race["result"], race.get("sprint", [])):
+        slots = [r["grid"] for r in rows if r["grid"] is not None]  # those without one started from the pit lane
+        assert len(set(slots)) == len(slots) and all(1 <= s <= len(rows) for s in slots)
+
+
 @pytest.mark.parametrize("season", SEASONS)
 def test_results_add_up_to_the_official_standings(season):
     drivers, teams = Counter(), Counter()

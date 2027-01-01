@@ -9,14 +9,11 @@ function placesBy(quali, value) {
   return Object.fromEntries(timed.map((code, i) => [code, i + 1]));
 }
 
-/**
- * Where a driver really starts, if a penalty puts them further back than they qualified:
- * a place, 'pit' for the pit lane, or null. Places past the last car also mean the pit lane.
- */
+/** Where a driver really starts, if that's further back than they qualified: a place, 'pit' for the pit lane, or null. */
 function movedTo(race, code, place) {
   const row = race.result.find((r) => r.code === code);
   if (!row) return null;
-  if (row.grid === null || row.grid > race.result.length) return 'pit';
+  if (row.grid === null) return 'pit';
   return row.grid > place ? row.grid : null;
 }
 

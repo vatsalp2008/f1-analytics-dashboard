@@ -99,14 +99,13 @@ def classification(race_results: pd.DataFrame, info: dict | None = None) -> list
         if pd.isna(code):
             continue
         classified = str(d.get("ClassifiedPosition") or "").strip()
-        grid = _int_or_none(d.get("GridPosition"))
         rows.append({
             "code": code,
             "number": str(d.get("DriverNumber") or ""),
             "name": d.get("FullName") or info.get(code, {}).get("name") or code,
             "team": d.get("TeamName") or info.get(code, {}).get("team") or "",
             "color": _colour(d, info),
-            "grid": grid if grid else None,  # 0 = pit-lane start
+            "grid": season_extras.grid_slot(_int_or_none(d.get("GridPosition")), len(race_results)),
             "order": _int_or_none(d.get("Position")),
             "finish": classified if classified.isdigit() else FINISH_CODES.get(classified, classified or "NC"),
             "status": d.get("Status") or "",
