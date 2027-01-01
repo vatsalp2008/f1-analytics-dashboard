@@ -46,7 +46,6 @@ export const loadReplayPositions = (season, round) => get(`data/replay/${file(se
 /** {bbc, guardian}, each {stories: [{title, text, link, date}]} or null if it couldn't be fetched. See worker/index.js. */
 export const loadNews = () => getJSON('api/news');
 
-export const loadCredits = () => getJSON('img/credits.json');
 /** {CODE: {file, name, author, license, licenseUrl, source}} from scripts/fetch_driver_photos.py */
 export const loadDriverPhotos = () => getJSON('img/drivers/credits.json');
 /** The same for the car photos, from scripts/fetch_team_photos.py */

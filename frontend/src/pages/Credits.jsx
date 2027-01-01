@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { loadCarPhotos, loadCredits, loadDriverPhotos, useLoaded } from '../utils/data-source';
+import { loadCarPhotos, loadDriverPhotos, useLoaded } from '../utils/data-source';
 import '../styles/credits.css';
 
 const Out = ({ href, children }) => <a className="link" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
@@ -23,7 +23,7 @@ function Photos({ title, note, photos }) {
       <p className="soft">{note}</p>
       <ul>
         {photos?.map((p) => (
-          <li key={p.file}><b>{p.name ?? p.caption}</b> by {p.author}, {p.licenseUrl ? <Out href={p.licenseUrl}>{p.license}</Out> : p.license}, <Out href={p.source}>original<span className="visually-hidden"> photo of {p.name ?? p.caption}</span></Out></li>
+          <li key={p.file}><b>{p.name}</b> by {p.author}, {p.licenseUrl ? <Out href={p.licenseUrl}>{p.license}</Out> : p.license}, <Out href={p.source}>original<span className="visually-hidden"> photo of {p.name}</span></Out></li>
         ))}
       </ul>
     </section>
@@ -33,7 +33,6 @@ function Photos({ title, note, photos }) {
 export default function Credits() {
   const cars = useLoaded(loadCarPhotos, 'cars');
   const drivers = useLoaded(loadDriverPhotos, 'drivers');
-  const others = useLoaded(loadCredits, 'others');
   useEffect(() => { document.title = 'Credits · F1 Analytics'; }, []);
   return (
     <main className="credits">
@@ -49,7 +48,6 @@ export default function Credits() {
       </section>
       <Photos title="Car photos" note="From the 2026 Austrian Grand Prix, on Wikimedia Commons. Cut out, levelled and resized; the cut-outs are shared under the same licence." photos={cars && Object.values(cars)} />
       <Photos title="Driver photos" note="From Wikimedia Commons. Cropped and cut out; the results are shared under the same licences." photos={drivers && Object.values(drivers)} />
-      <Photos title="Other photos" note="From Wikimedia Commons. Cropped, darkened and tinted." photos={others} />
     </main>
   );
 }

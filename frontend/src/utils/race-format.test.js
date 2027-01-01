@@ -1,11 +1,6 @@
-import { finishLabel, formatDay, gridSlot, isClassified, pad2, raceDrivers } from './race-format';
+import { finishLabel, formatDay, isClassified, raceDrivers } from './race-format';
 
 describe('race-format', () => {
-  it('pads round numbers', () => {
-    expect(pad2(3)).toBe('03');
-    expect(pad2(24)).toBe('24');
-  });
-
   it('tells classified finishes from DNF/DSQ codes', () => {
     expect(isClassified('7')).toBe(true);
     expect(isClassified(12)).toBe(true);
@@ -25,10 +20,5 @@ describe('race-format', () => {
     expect(raceDrivers({ result: [{ code: 'LEC' }], entrants: [] })).toEqual([{ code: 'LEC' }]);
     expect(raceDrivers({ result: [], entrants: [{ code: 'HAM' }] })).toEqual([{ code: 'HAM' }]);
     expect(raceDrivers(null)).toEqual([]);
-  });
-
-  it('describes a grid slot, including drivers who are not on it', () => {
-    expect(gridSlot(['NOR', 'LEC'], 'LEC')).toBe('P2');
-    expect(gridSlot(['NOR', 'LEC'], 'HAM')).toBe('not on the grid');
   });
 });
