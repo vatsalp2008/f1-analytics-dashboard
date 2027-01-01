@@ -316,13 +316,13 @@ test('links to a race: old ones, another race, and one that isn’t there', asyn
   await expect(page.getByText('There are no races to call from 1999')).toBeVisible();
 });
 
-const WINDOWS = [[1440, 900], [1366, 650], [1280, 720], [1280, 570], [1024, 640], [820, 1180], [700, 900], [390, 844], [360, 740], [320, 568], [844, 390], [667, 375]].map(([width, height]) => ({ width, height }));
+const WINDOWS = [[1440, 900], [1366, 650], [1280, 720], [1280, 570], [1181, 800], [1024, 640], [820, 1180], [768, 1024], [700, 900], [390, 844], [360, 740], [320, 568], [844, 390], [740, 306], [667, 375], [640, 360]].map(([width, height]) => ({ width, height }));
 
-/** Words the podium stands in front of, and drivers' names that are cut off on the board. */
+/** Words the podium or its label is in front of, and drivers' names that are cut off on the board. */
 const unreadable = (page) => settled(page).then(() => page.evaluate(() => {
   const shown = (selector) => [...document.querySelectorAll(selector)].filter((e) => e.checkVisibility({ visibilityProperty: true }));
   const box = (e) => e.getBoundingClientRect();
-  const podium = shown('.rostrum .figure, .rostrum .block').map(box);
+  const podium = shown('.rostrum .figure, .rostrum .block, .whose').map(box);
   const behind = (a) => podium.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1);
   const words = shown('.say > *, .ahead, .boldest, .scene .ways > *, .sheet').filter((e) => behind(box(e)));
   const names = shown('.board li .name').filter((e) => box(e.querySelector('b')).right > box(e).right + 0.5);

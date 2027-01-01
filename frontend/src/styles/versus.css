@@ -35,7 +35,7 @@
   .figures [data-on] { background: rgba(255, 255, 255, .07); }
 
   /* ── race by race ── */
-  .race-table { overflow: clip; padding: 16px 0 6px; }
+  .race-table { container: table / inline-size; overflow: clip; padding: 16px 0 6px; } /* it goes by its own width: next to the other two it has less */
   .race-table header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 0 18px 10px; }
   .race-table .ways { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
   .legend { display: flex; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 14px; color: rgba(255, 255, 255, .86); }
@@ -47,7 +47,8 @@
   .race-table :is(th, td):last-child { padding-right: 18px; }
   .race-table thead { position: sticky; top: 0; z-index: 2; background: #0e0f13; }
   .race-table thead th { padding-block: 3px; vertical-align: bottom; white-space: nowrap; }
-  .race-table thead tr:last-child th { padding-bottom: 7px; }
+  .race-table thead .close { white-space: normal; }
+  .race-table thead :is(tr:last-child th, [rowspan]) { padding-bottom: 7px; }
   .race-table thead .ends { padding-inline: 9px; }
   .race-table thead :is(.number, .places, .yours) { text-align: right; }
   .race-table .ends > span { display: flex; justify-content: space-between; gap: 6px; }
@@ -91,14 +92,18 @@
   @media (max-width: 760px) {
     .boards { grid-template-columns: minmax(0, 1fr); }
     .race-table, .method { grid-column: auto; }
-    .places { display: none; }
   }
   @media (max-width: 700px) {
     .boards > * { padding: 14px; }
     .race-table { padding: 14px 0 4px; }
+  }
+  @container table (max-width: 759.98px) {
+    .places { display: none; }
+  }
+  @container table (max-width: 639.98px) {
     .race-table header { padding: 0 14px 8px; }
     .race-table .outline, .race-table .number { display: none; }
-    .race-table thead :is(.close, .yours) { white-space: normal; }
+    .race-table thead .yours { white-space: normal; }
     .ends i { display: none; } /* they go with the figures */
     .ends > span > span::first-letter { text-transform: uppercase; }
     .scale { min-width: 84px; }
@@ -107,8 +112,12 @@
     .race-table :is(th, td):first-child { padding-left: 14px; }
     .race-table :is(th, td):last-child { padding-right: 14px; }
     .race-table thead .ends { padding-inline: 6px; }
-    .race-table tbody th { white-space: normal; width: 35%; font-size: 15px; }
+    .race-table tbody th { white-space: normal; width: 35%; padding-block: 5px; font-size: 15px; }
     .race-table tbody tr, .scale > span { height: 50px; }
+  }
+  @container table (max-width: 319.98px) {
+    .race-table :is(th, td) { padding: 0 4px; }
+    .yours .key { padding: 7px 11px; }
   }
 }
 @keyframes pull-away { from { left: 0; } }

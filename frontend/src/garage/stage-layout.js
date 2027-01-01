@@ -23,7 +23,7 @@ const LOW = 560; // windows lower than this have less to say
 // The top of the page over a podium, and the words there: [in windows this high, so many pixels]. What shows at which height is in predict.css
 const ABOVE = {
   podium: [[LOW, 226], [0, 122]], 'podium-ahead': [[LOW, 262], [0, 122]],
-  podiums: [[LOW, 306], [0, 92]], 'podiums-ahead': [[640, 384], [LOW, 240], [0, 150]],
+  podiums: [[LOW, 306], [0, 92]], 'podiums-ahead': [[640, 384], [LOW, 240], [345, 174], [0, 150]],
   finish: [[LOW, 292], [0, 146]], score: [[LOW, 292], [0, 146]],
 };
 const ABOVE_STACKED = 200;
