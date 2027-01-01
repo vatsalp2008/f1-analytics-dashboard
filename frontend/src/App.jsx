@@ -7,6 +7,7 @@ const Credits = lazy(() => import('./pages/Credits'));
 // The race page keeps the old look until it's rebuilt.
 const RaceFlow = lazy(() => import('./pages/RaceFlow'));
 const ReplayPage = lazy(() => import('./watch/ReplayPage'));
+const CallPage = lazy(() => import('./predict/CallPage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -29,6 +30,7 @@ export default function App() {
             </Route>
             <Route path="/race/:season/:round" element={<RaceFlow />} />
             <Route path="/replay/:season/:round" element={<ReplayPage />} />
+            <Route path="/predict/:season/:round" element={<CallPage />} />
             <Route path="/credits" element={<Credits />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
