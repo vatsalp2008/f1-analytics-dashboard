@@ -315,14 +315,21 @@ def export_race(season: int, rnd: int, data_root: Path, force: bool, details_onl
     return f"{bin_path.stat().st_size // 1024} KB + {json_path.stat().st_size // 1024} KB | {check(race, details)}"
 
 
+def summary(d: dict) -> dict:
+    """What a race was like, in one line of the index, so that the site can help someone choose what to watch."""
+    finish = {c["finish"]: c["code"] for c in d["cars"]}
+    first, second = (d["laps"][finish[place]][-1] for place in "12")
+    return {"season": d["season"], "round": d["round"], "name": d["name"], "circuitId": d["circuitId"], "date": d["date"],
+            "laps": max(len(v) for v in d["laps"].values()) - 1, "minutes": round(d["flag"] / 60), "passes": len(d["passes"]),
+            "margin": round(second - first, 1), "cautions": [kind for _, _, kind in d["cautions"]],
+            "wet": sum(any(tyre in "IW" for tyre, _, _ in sets) for sets in d["tyres"].values()) > len(d["cars"]) / 2,
+            "podium": [finish[place] for place in "123"], "filled": d["filled"]}
+
+
 def write_index(data_root: Path) -> None:
     """index.json (what can be watched) and moments.json (what's worth watching), so pages needn't open every race."""
     races = [json.loads(path.read_text()) for path in sorted((data_root / "replay").glob("20*/R*.json"))]
-    rows = []
-    for d in races:
-        rows.append({"season": d["season"], "round": d["round"], "name": d["name"], "date": d["date"], "laps": max(len(v) for v in d["laps"].values()) - 1,
-                     "minutes": round(d["flag"] / 60), "passes": len(d["passes"]), "filled": d.get("filled")})
-    write_json(data_root / "replay" / "index.json", {"races": rows})
+    write_json(data_root / "replay" / "index.json", {"races": [summary(d) for d in races]})
     write_json(data_root / "replay" / "moments.json", replay.best_moments(races))
 
 

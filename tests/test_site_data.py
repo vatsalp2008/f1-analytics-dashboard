@@ -30,7 +30,13 @@ def read(*parts):
 
 def test_every_finished_race_has_a_replay_and_is_listed():
     assert REPLAYS == RACES
-    assert [(r["season"], r["round"]) for r in read("replay", "index.json")["races"]] == RACES
+    listed = read("replay", "index.json")["races"]
+    assert [(r["season"], r["round"]) for r in listed] == RACES
+    circuits = read("circuits.json")
+    for line in listed:
+        race = read(str(line["season"]), "races", f"R{line['round']:02d}.json")
+        assert line["podium"] == [r["code"] for r in race["result"][:3]], line["name"]
+        assert 0 < line["margin"] < 120 and line["circuitId"] in circuits, line["name"]
 
 
 def replayed(season: int, rnd: int) -> tuple[dict, np.ndarray, np.ndarray]:
