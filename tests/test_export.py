@@ -179,3 +179,22 @@ def test_race_starts_combine_date_and_utc_time(monkeypatch):
     starts = ex.race_starts(2026)
     assert starts[21] == datetime(2026, 11, 22, 4, 0, tzinfo=timezone.utc)
     assert starts[22] == datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+
+
+def test_a_driver_who_stopped_goes_back_where_they_were_running():
+    def was(finish, grid, *places, season=2026, code="VER"):
+        race = {"season": season, "round": 22, "result": [{}] * 20, "laps": {"positions": {code: list(places)}}}
+        return ex.place_lost(race, {"code": code, "finish": finish, "grid": grid})
+    assert was("DNF", 8, 7, 6, 6, 6, 6, 6, 13) == 6, "they had fallen back before they stopped"
+    assert was("DNF", 4, 4, 4, 4, 3, 10, 22) == 4
+    assert was("DNF", 8, 19) == 8, "gone on the first lap: from the grid"
+    assert was("DNF", 7) == was("DNS", 7) == 7
+    assert was("DNF", None) == 20, "from the pit lane"
+    assert was("DSQ", 3, 9, 9, 9, 9, 2) == 2, "they had finished"
+    assert was("DSQ", 5, 5, 5, 5, season=2025, code="PIA") == 4, "a penalty for someone else had moved them up"
+
+
+def test_sprints_keep_everyone_and_what_each_place_scored():
+    row = lambda code, finish, grid, points=0.0: {"code": code, "finish": finish, "grid": grid, "points": points}  # noqa: E731
+    races = [{"round": 4}, {"round": 5, "sprint": [row("NOR", "1", 2, 8.0), row("VER", "3", 1), row("PIA", "2", 3, 7.0), row("ALB", "DNS", None)]}]
+    assert ex.sprint_results(races) == {5: {"order": ["NOR", "PIA", "VER"], "points": [8.0, 7.0], "out": [{"code": "ALB", "finish": "DNS", "was": 4}]}}

@@ -111,9 +111,22 @@ def test_season_file_adds_up_to_the_official_standings(season):
     """The title calculator counts from season.json alone."""
     data, table = read(str(season), "season.json"), read(str(season), "standings.json")
     points = Counter({code: sum(r["points"] for r in d["rounds"]) for code, d in data["drivers"].items()})
-    for scored in data["sprints"].values():
-        points.update(scored)
+    for sprint in data["sprints"].values():
+        points.update(dict(zip(sprint["order"], sprint["points"])))
     assert {code: n for code, n in points.items() if n} == {d["code"]: d["points"] for d in table["drivers"] if d["points"]}
+
+
+@pytest.mark.parametrize("season", SEASONS)
+def test_everyone_who_stopped_has_a_place_to_go_back_to(season):
+    data = read(str(season), "season.json")
+    starters = Counter(r["round"] for d in data["drivers"].values() for r in d["rounds"])
+    for code, d in data["drivers"].items():
+        for r in d["rounds"]:
+            assert r["finish"].isdigit() != ("was" in r), f"{code} in round {r['round']}"
+            assert 1 <= r.get("was", 1) <= starters[r["round"]], f"{code} in round {r['round']}"
+    for rnd, sprint in data["sprints"].items():
+        assert len(set(sprint["order"]) | {o["code"] for o in sprint["out"]}) == len(sprint["order"]) + len(sprint["out"]) >= 20, rnd
+        assert all(1 <= o["was"] <= starters[int(rnd)] + 1 for o in sprint["out"]), rnd
 
 
 def test_every_circuit_can_be_drawn():

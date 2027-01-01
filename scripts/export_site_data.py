@@ -10,7 +10,7 @@ Writes, under frontend/public/data/:
   seasons.json                      every exported season, the default one, and the next predicted race
   calendar.json                     the season under way or next up: every session with its start time
   circuits.json                     every circuit raced on or coming up: names, location, outline
-  {season}/season.json              every calendar round, each driver's season so far, sprint points, model scores
+  {season}/season.json              every calendar round, each driver's season so far, sprint results, model scores
   {season}/standings.json           both championship tables after the latest round
   {season}/races/R{nn}.json         race page: grid, model order, result (or entrants), laps, circuit,
                                     qualifying stats, sprint result
@@ -32,7 +32,7 @@ import sys
 import time
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median_low
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -51,6 +51,13 @@ from utils.replay import lap_chart  # noqa: E402
 DATA_ROOT = PROJECT_ROOT / "frontend" / "public" / "data"
 FINISH_CODES = {"R": "DNF", "D": "DSQ", "E": "EXCL", "W": "DNS", "F": "DNQ", "N": "NC"}
 GREY = "#8a8a93"
+# Where drivers had finished before they were disqualified, with everyone's time penalties added. The laps
+# can't say: they only know who crossed the line when. From the race reports on formula1.com and the-race.com.
+BEFORE_DISQUALIFICATION = {
+    (2025, 2): {"LEC": 5, "HAM": 6, "GAS": 11},
+    (2025, 4): {"HUL": 13},
+    (2025, 22): {"NOR": 2, "PIA": 4},
+}
 
 
 def _json_default(o):
@@ -127,6 +134,20 @@ def entrants(prediction: pd.DataFrame, quali_results: pd.DataFrame, info: dict |
     return rows
 
 
+def place_lost(race: dict, row: dict) -> int:
+    """The place that someone who isn't in the result had before, for the title calculator to put them back in.
+
+    Their last lap is no guide, because most fall back before they stop: it's the middle of their last five,
+    or where they started if they never did three. Someone who was disqualified had finished.
+    """
+    driven = [p for p in (race.get("laps") or {}).get("positions", {}).get(row["code"]) or [] if p]
+    if row["finish"] == "DSQ" and driven:
+        return BEFORE_DISQUALIFICATION.get((race.get("season"), race["round"]), {}).get(row["code"], driven[-1])
+    if len(driven) >= 3:
+        return median_low(driven[-5:])
+    return row.get("grid") or len(race["result"])  # no grid slot: they started from the pit lane
+
+
 def driver_summaries(races: list[dict]) -> dict:
     """Season stats per driver from completed races: real finishes, plus where the model had them."""
     drivers: dict[str, dict] = {}
@@ -143,7 +164,8 @@ def driver_summaries(races: list[dict]) -> dict:
             d.update(name=row["name"], team=row["team"], color=row["color"], number=row["number"])
             d["rounds"].append({"round": race["round"], "team": row["team"], "quali": quali.get(row["code"], {}).get("pos"),
                                 "grid": row["grid"], "finish": row["finish"],
-                                "predicted": predicted.get(row["code"]), "points": row["points"]})
+                                "predicted": predicted.get(row["code"]), "points": row["points"],
+                                **({} if row["finish"].isdigit() else {"was": place_lost(race, row)})})
     for d in drivers.values():
         for r in d["rounds"]:
             if r["team"] == d["team"]:
@@ -163,9 +185,23 @@ def driver_summaries(races: list[dict]) -> dict:
     return drivers
 
 
-def sprint_points(races: list[dict]) -> dict[int, dict[str, float]]:
-    """{round: {code: points}} for the sprints. With the Grand Prix points in `drivers` they make up the championship."""
-    return {race["round"]: {r["code"]: r["points"] for r in race["sprint"] if r["points"]} for race in races if race.get("sprint")}
+def sprint_results(races: list[dict]) -> dict[int, dict]:
+    """{round: {order, points, out}} for the sprints: the codes from first to last, what each place scored, and who isn't in it.
+
+    With the Grand Prix points in `drivers` they make up the championship. There are no laps of a sprint, so those
+    who stopped are put back where they started.
+    """
+    sprints = {}
+    for race in races:
+        rows = race.get("sprint")
+        if not rows:
+            continue
+        order = sorted((r for r in rows if r["finish"].isdigit()), key=lambda r: int(r["finish"]))
+        sprints[race["round"]] = {
+            "order": [r["code"] for r in order], "points": [r["points"] for r in order if r["points"]],
+            "out": [{"code": r["code"], "finish": r["finish"], "was": r["grid"] or len(rows)} for r in rows if not r["finish"].isdigit()],
+        }
+    return sprints
 
 
 def season_aggregate(races: list[dict]) -> dict | None:
@@ -325,7 +361,7 @@ def rebuild_season(season: int, out: Path, events: dict) -> dict:
         "races": [{k: r.get(k) for k in ("round", "name", "short", "locality", "countryCode", "date", "hasSprint",
                                          "status", "model", "metrics", "circuitId")} for r in calendar],
         "drivers": driver_summaries(calendar),
-        "sprints": sprint_points(calendar),
+        "sprints": sprint_results(calendar),
         "sources": ["Model results: this project's backtest (pre-race data only)",
                     "Race results: FastF1 / Jolpica", ATTRIBUTION],
     }
