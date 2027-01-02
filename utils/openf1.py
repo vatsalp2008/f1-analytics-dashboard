@@ -122,9 +122,9 @@ def get_uncached(endpoint: str, params: dict) -> list[dict]:
 def session_on(year: int, day: str, session_name: str = "Race") -> int | None:
     """session_key of the session closest to an ISO date, within a day.
 
-    OpenF1 dates are UTC, FastF1's are local, so a Saturday-night race (Las
-    Vegas) is a day apart. Cancelled races (2026 Bahrain and Saudi Arabia)
-    still appear in OpenF1 but never match a calendar date.
+    OpenF1 dates are UTC, those in the race files local, so a Saturday-night
+    race (Las Vegas) is a day apart. Cancelled races (2026 Bahrain and Saudi
+    Arabia) still appear in OpenF1 but never match a calendar date.
     """
     wanted = date.fromisoformat(day)
     best = None
@@ -139,7 +139,7 @@ def session_on(year: int, day: str, session_name: str = "Race") -> int | None:
 
 
 def race_session_key(year: int, round_or_name) -> int | None:
-    """OpenF1 session_key of a Grand Prix, matched on the race date FastF1 reports."""
+    """OpenF1 session_key of a Grand Prix, matched on its date."""
     return session_on(year, sessions.race_day(year, round_or_name))
 
 

@@ -73,5 +73,10 @@ def results(year: int, rnd: int, kind: str) -> pd.DataFrame:
 
 
 def race_day(year: int, round_or_name) -> str:
-    """ISO date of the Grand Prix itself."""
-    return pd.Timestamp(event(year, round_or_name)["EventDate"]).date().isoformat()
+    """ISO date of the Grand Prix itself, for a round on Jolpica's calendar or the name of one of FastF1's events."""
+    if isinstance(round_or_name, int):
+        calendar = race_calendar(year)
+        day = calendar.loc[calendar["round"] == round_or_name, "raceDate"].iloc[0]
+    else:
+        day = event(year, round_or_name)["EventDate"]
+    return pd.Timestamp(day).date().isoformat()

@@ -19,7 +19,7 @@ _lists: dict[str, tuple[float, list[dict]]] = {}
 
 
 def _page(path: str, offset: int) -> dict:
-    """One page of a list, asked for again while Jolpica is busy or doesn't answer."""
+    """One page of a list, asked for again while Jolpica is busy or doesn't answer properly."""
     for wait in (5, 10, 20, 40, None):
         time.sleep(PAUSE)
         try:
@@ -27,10 +27,11 @@ def _page(path: str, offset: int) -> dict:
             if wait is None or (r.status_code != 429 and r.status_code < 500):
                 r.raise_for_status()
                 return r.json()["MRData"]
-            wait = max(wait, int(r.headers.get("Retry-After") or 0))
-        except (requests.ConnectionError, requests.Timeout):
-            if wait is None:
-                raise
+            told = r.headers.get("Retry-After", "")
+            wait = max(wait, int(told) if told.isdigit() else 0)
+        except (requests.ConnectionError, requests.Timeout, requests.JSONDecodeError) as exc:
+            if wait is None:  # never a ValueError, as JSON's own is: that would mean there's no result
+                raise requests.ConnectionError(f"Jolpica doesn't answer properly: {exc}") from exc
         time.sleep(wait)
 
 

@@ -44,6 +44,13 @@ def saved(out: Path) -> list[dict]:
     return [site._read(path) for path in sorted((out / "races").glob("R*.json"))]
 
 
+def renumbered(season: int, root: Path) -> list[str]:
+    """Published races whose number belongs to another one now: one before them was taken off the calendar afterwards."""
+    circuits = {int(row["round"]): row["circuitId"] for _, row in sessions.race_calendar(season).iterrows()}
+    return [f"R{race['round']} was published as the {race['name']}, and is another race now" for race in saved(root / str(season))
+            if circuits and circuits.get(race["round"]) != race["circuitId"]]
+
+
 def finished(out: Path, within: timedelta) -> list[dict]:
     """The races of the last days that have a result."""
     since = (site.now() - within).date().isoformat()
@@ -86,7 +93,7 @@ def update(season: int, root: Path) -> None:
     coming = [r for r, start in starts.items() if now < start <= now + AHEAD]
     if raced or coming:
         listed = attempt("names and places", get_events, season) or site._read(out / "events.json") or []
-        events = {e["round"]: e for e in listed}
+        events = site.events_by_round(season, listed)
         for rnd in coming:
             if rnd not in have:  # once it's out, the call stands
                 attempt(f"R{rnd}, the model's call", site.export_upcoming, season, rnd, out, events, starts[rnd] - now > LAST_CHANCE)
@@ -96,7 +103,7 @@ def update(season: int, root: Path) -> None:
             if site.race_file(out, rnd).exists():
                 attempt(f"R{rnd}, qualifying and sprint", site.add_weekend, season, out, rnd)
         if saved(out):
-            site._write(out / "events.json", listed)
+            site._write(out / "events.json", list(events.values()))
             attempt("the championship tables", site.write_standings, season, out)
             site.rebuild_season(season, out, events)
             site.rebuild_index(root)
@@ -171,7 +178,10 @@ if __name__ == "__main__":
     parser.add_argument("--data", type=Path, default=site.DATA_ROOT)
     args = parser.parse_args()
     _enable_fastf1_cache()
-    if args.missing:
+    if moved := attempt("the numbers of the races", renumbered, args.season, args.data):
+        print(*moved, "Nothing is updated until their files have the new numbers.", sep="\n")
+        sys.exit(1 if args.missing else 0)
+    elif args.missing:
         gaps = missing(args.season, args.data)
         print("\n".join(f"Missing: {gap}" for gap in gaps) or "Nothing is missing.")
         sys.exit(1 if gaps else 0)

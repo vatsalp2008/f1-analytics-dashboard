@@ -33,7 +33,7 @@ def qualified(*codes):
 @pytest.fixture
 def weekend(monkeypatch, tmp_path):
     """One race on a sprint weekend. A test sets the clock and what each source has; `down` names those that fail."""
-    w = SimpleNamespace(now=RACE, known=True, qualifying=None, sprint=None, result=None, table=None, down=set(), forecast="open-meteo", root=tmp_path, calls=0)
+    w = SimpleNamespace(now=RACE, known=True, circuit="somewhere_new", qualifying=None, sprint=None, result=None, table=None, down=set(), forecast="open-meteo", root=tmp_path, calls=0)
     (tmp_path / "circuits.json").write_text("{}")
 
     def source(name):
@@ -57,7 +57,7 @@ def weekend(monkeypatch, tmp_path):
         source("jolpica")
         season, what = path.split("/")
         if what == "races":
-            return [{"round": "1", "raceName": "Test Grand Prix", "Circuit": {"circuitId": "somewhere_new", "Location": {"lat": "1", "long": "2", "locality": "Testville"}},
+            return [{"round": "1", "raceName": "Test Grand Prix", "Circuit": {"circuitId": w.circuit, "Location": {"lat": "1", "long": "2", "locality": "Testville"}},
                      "date": "2030-03-10", "time": "14:00:00Z", "Sprint": {"date": "2030-03-09", "time": "10:00:00Z"}}] if season == "2030" and w.known else []
         if what in ("results", "qualifying", "sprint"):
             there = {"results": w.result, "qualifying": w.qualifying, "sprint": w.sprint}[what]
@@ -77,7 +77,6 @@ def weekend(monkeypatch, tmp_path):
         source("openf1")
         return {"season": year, "events": [{"round": 1, "circuitId": None, "sessions": [{"name": "Race", "start": RACE.isoformat(), "end": (RACE + timedelta(days=300)).isoformat()}]}]}
 
-    monkeypatch.setattr(sessions, "race_day", lambda year, rnd: RACE.date().isoformat())
     monkeypatch.setattr(openf1, "get", get)
     monkeypatch.setattr(openf1, "is_open", lambda: "openf1" not in w.down)
     monkeypatch.setattr(sessions.jolpica, "fetch", jolpica)
@@ -87,7 +86,8 @@ def weekend(monkeypatch, tmp_path):
     monkeypatch.setattr(site, "fetch_race_day_weather", lambda *where: {"rain_probability": 0.4, "temperature": 21.0, "source": w.forecast})
     monkeypatch.setattr(site, "save_backtest", lambda season, rows: None)
     monkeypatch.setattr(backtest.time, "sleep", lambda s: None)
-    monkeypatch.setattr(job, "get_events", lambda year: [{"round": 1, "location": "Testville", "country_code": "TS", "date": RACE.date().isoformat()}])
+    monkeypatch.setattr(job, "get_events", lambda year: [  # FastF1 still has a race that was cancelled, and numbers the others after it
+        {"round": 1, "location": "Nowhere", "country_code": "NO", "date": "2030-02-24"}, {"round": 2, "location": "Testville", "country_code": "TS", "date": RACE.date().isoformat()}])
 
     def export_race(season, rnd, root, force, details_only):
         source("replay")
@@ -124,6 +124,7 @@ def test_a_weekend_from_qualifying_to_a_late_disqualification(weekend):
     weekend.at(-20, **SATURDAY)
     race = weekend.race()
     assert race["status"] == "predicted" and race["forecast"] == {"rain": 0.4, "temp": 21.0}
+    assert (race["locality"], race["countryCode"], race["date"]) == ("Testville", "TS", "2030-03-10") and [e["round"] for e in weekend.file("2030", "events.json")] == [1]
     assert race["quali"]["LEC"]["sectors"] and [r["code"] for r in race["sprint"]] == ["LEC", "HAM"]
     assert weekend.file("seasons.json")["next"]["name"] == "Test Grand Prix"
     assert next(e for e in race["entrants"] if e["code"] == "VER") == {"code": "VER", "number": "", "name": "Driver Ver", "team": "Red Bull Racing", "color": "#112233"}
@@ -161,6 +162,21 @@ def test_the_call_waits_for_what_it_should_be_based_on_while_there_is_time(weeke
     weekend.at(-5)
     assert weekend.race()["status"] == "predicted", "better a call with less behind it than none"
     assert weekend.race()["forecast"] == (None if "forecast" in lacking else {"rain": 0.4, "temp": 21.0})
+
+
+def test_a_call_waits_for_the_race_before_it_but_not_for_one_that_was_cancelled(weekend, monkeypatch):
+    there = {1, 2}
+    monkeypatch.setattr(site, "race_starts", lambda season: {rnd: RACE - timedelta(weeks=3 - rnd) for rnd in (1, 2, 3)})
+    monkeypatch.setattr(site, "has_result", lambda season, rnd: rnd in there)
+    monkeypatch.setattr(sessions, "race_day", lambda year, rnd: RACE.date().isoformat())
+    weekend.now = RACE - timedelta(hours=20)
+    third = SimpleNamespace(season=2030, round_number=3, has_sprint=False, historical_round=None)
+    site.gather(third)
+    there.remove(1)
+    site.gather(third)
+    there.remove(2)
+    with pytest.raises(LookupError, match="R2"):
+        site.gather(third)
 
 
 def test_a_call_is_never_made_once_the_race_is_on(weekend):
@@ -233,6 +249,15 @@ def test_a_season_that_jolpica_does_not_know_is_reported(weekend):
     assert job.missing(2030, weekend.root) == ["everything: Jolpica has no calendar for 2030"]
     weekend.now = RACE - timedelta(days=30)
     assert job.missing(2030, weekend.root) == []
+
+
+def test_races_that_got_another_number_after_they_were_published_are_noticed(weekend):
+    weekend.at(-20, **SATURDAY)
+    assert job.renumbered(2030, weekend.root) == []
+    weekend.circuit = "elsewhere"
+    assert job.renumbered(2030, weekend.root) == ["R1 was published as the Test Grand Prix, and is another race now"]
+    weekend.known = False
+    assert job.renumbered(2030, weekend.root) == [], "no calendar says nothing"
 
 
 def test_the_calendar_says_every_four_weeks_that_it_was_checked(weekend):

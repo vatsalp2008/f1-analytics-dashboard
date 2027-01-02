@@ -12,6 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from utils import jolpica, sessions  # noqa: E402
 
 
+def garbled():
+    r = requests.Response()
+    r.status_code, r._content = 200, b"<html>Back soon</html>"
+    return r
+
+
 def reply(status, total=0, wait=None, **table):
     r = requests.Response()
     r.status_code = status
@@ -54,13 +60,16 @@ def test_a_busy_jolpica_is_asked_again(server):
     asked, waits = server(reply(429, wait=12), requests.Timeout(), reply(503), reply(200, 1, RaceTable={"Races": [{"round": "1"}]}))
     assert jolpica.fetch("2026/races", "RaceTable") == [{"round": "1"}]
     assert len(asked) == 4 and [w for w in waits if w != jolpica.PAUSE] == [12, 10, 20]
+    _, waits = server(garbled(), reply(503, wait="Fri, 31 Dec 1999 23:59:59 GMT"), reply(200, 1, RaceTable={"Races": [{"round": "1"}]}))
+    assert jolpica.fetch("2026/races", "RaceTable") == [{"round": "1"}] and [w for w in waits if w != jolpica.PAUSE] == [5, 10]
 
 
-@pytest.mark.parametrize("trouble", [reply(429), reply(500), requests.ConnectionError()])
+@pytest.mark.parametrize("trouble", [reply(429), reply(500), requests.ConnectionError(), garbled()])
 def test_one_that_stays_busy_is_an_error_and_not_an_empty_list(server, trouble):
     server(*[trouble] * 5)
-    with pytest.raises(requests.RequestException):
-        jolpica.fetch("2026/results", "RaceTable", "Results")
+    with pytest.raises(requests.RequestException) as error:
+        sessions.results(2026, 1, "R")
+    assert not isinstance(error.value, ValueError), "that would mean there's no result"
     assert not jolpica._lists
 
 

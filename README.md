@@ -258,6 +258,10 @@ cars are on track, past sessions included. On Monday evening the last run makes 
 OpenF1 fills in some values hours later. Then it lists what is still missing and runs the data and unit tests on
 everything new. If something isn't right it fails, and GitHub sends an email. So no news is good news.
 
+A race that's cancelled or moved needs nothing from you, because races are matched by their date. There's one exception:
+if a race is taken off the calendar after later ones were published, those get other numbers. The job then changes
+nothing more, and says which files need a new number.
+
 In January and February it runs on Mondays to keep the calendar right. That also keeps it alive: GitHub pauses scheduled
 workflows in a repository where nothing has happened for 60 days. To run it by hand, use the Actions tab.
 

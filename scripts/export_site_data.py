@@ -341,8 +341,9 @@ def gather(config) -> None:
     """Raises if anything that the model's call rests on can't be had. The model itself goes on without: it would leave
     out the drivers who set no time, for one, if OpenF1 doesn't say who else is in the race.
     """
-    for rnd in range(1, config.round_number):
-        sessions.results(config.season, rnd, "R")
+    for rnd, start in race_starts(config.season).items():
+        if rnd < config.round_number and not has_result(config.season, rnd) and now() - start < timedelta(days=7):
+            raise LookupError(f"R{rnd} has no result yet")  # after a week without one it was cancelled
     if config.has_sprint:
         sessions.results(config.season, config.round_number, "Sprint")
     quali = openf1.qualifying_session_key(config.season, config.round_number)
@@ -541,6 +542,16 @@ def race_starts(season: int) -> dict[int, datetime]:
     return out
 
 
+def events_by_round(season: int, listed: list[dict]) -> dict[int, dict]:
+    """FastF1's names and places under Jolpica's numbers.
+
+    They're matched by date: once a race is cancelled or moved, the two can number the rest differently for a while.
+    """
+    day = lambda event: datetime.fromisoformat(event["date"]).date()  # noqa: E731  (local, so Las Vegas is a day earlier)
+    return {rnd: {**event, "round": rnd} for rnd, start in race_starts(season).items() for event in listed
+            if event["date"] and abs((day(event) - start.date()).days) <= 1}
+
+
 def has_result(season: int, rnd: int) -> bool:
     """True once the race classification is published."""
     try:
@@ -552,9 +563,8 @@ def has_result(season: int, rnd: int) -> bool:
 def export(season: int, rounds: list[int] | None, with_laps: bool, root: Path) -> None:
     _enable_fastf1_cache()
     out = root / str(season)
-    events_list = get_events(season)
-    events = {e["round"]: e for e in events_list}
-    _write(out / "events.json", events_list)
+    events = events_by_round(season, get_events(season))
+    _write(out / "events.json", list(events.values()))
     starts = race_starts(season)
     candidates = rounds or [r for r in season_rounds(season) if r in starts and starts[r] <= now() + timedelta(days=3)]
     completed, upcoming = [], []
