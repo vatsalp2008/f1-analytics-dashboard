@@ -308,10 +308,11 @@ def export_race(season: int, rnd: int, data_root: Path, force: bool, details_onl
             race, raw = Race(season, rnd, data_root, slow), {n: a + [slow, 0, 0, 0] for n, a in raw.items()}
         laps, circuit, saved = positions.build(race, raw, running_order(race)[0], replay.LEAD_IN, lambda: other_season(race, data_root))
         steps, saved["track"] = replay.to_steps(laps, positions.FINE_HZ // HZ), track_payload(circuit)
-        folder.mkdir(parents=True, exist_ok=True)
-        bin_path.write_bytes(replay.pack(steps))
     details = build_details(race, steps, saved)
+    summary(details)  # it fails without laps of the first two, and then no index could be made
     write_json(json_path, details)
+    if not details_only:
+        bin_path.write_bytes(replay.pack(steps))
     race.site["laps"] = replay.lap_chart(details)  # the race page's chart, without the feed's late laps
     write_json(data_root / str(season) / "races" / json_path.name, race.site)
     return f"{bin_path.stat().st_size // 1024} KB + {json_path.stat().st_size // 1024} KB | {check(race, details)}"

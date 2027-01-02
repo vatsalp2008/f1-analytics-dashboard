@@ -81,11 +81,8 @@ def season_rounds(season: int) -> list[int]:
 
 
 def find_round(season: int, circuit_id: str) -> Optional[int]:
-    """The round a circuit hosted in `season`, or None (not on that calendar / calendar unavailable)."""
-    try:
-        cal = sessions.race_calendar(season)
-    except Exception:
-        return None
+    """The round a circuit hosted in `season`, or None if there was no race there. Raises if the calendar can't be had."""
+    cal = sessions.race_calendar(season)
     if cal.empty:
         return None
     hits = cal[cal["circuitId"] == circuit_id]
@@ -118,6 +115,5 @@ def config_for(season: int, round_number: int) -> RaceConfig:
         model_type=c.model_type,
         historical_year=season - 1,
         historical_round=find_round(season - 1, circuit_id),
-        outline_id=c.outline,
         race_date=_iso(row.get("raceDate")),
     )

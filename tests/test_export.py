@@ -2,7 +2,7 @@
 import json
 import math
 import sys
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.predictions_service import build_prediction_payload  # noqa: E402
-from scripts.export_site_data import classification  # noqa: E402
+from scripts.export_site_data import classification, entrants  # noqa: E402
 from utils import openf1  # noqa: E402
 from utils.circuit_outlines import outline_path  # noqa: E402
 from utils import circuits, sessions  # noqa: E402
@@ -40,6 +40,23 @@ def test_classification_orders_finishers_and_maps_status_codes():
     assert lec["grid"] == 2
     assert ham["grid"] is None and bor["grid"] is None, "a pit-lane start has no grid slot: it's 0, or a place after the last car's"
     assert ham["color"] == "#e80020", "missing FastF1 colours fall back to OpenF1"
+
+
+def test_someone_without_a_qualifying_time_gets_the_official_name_of_their_team():
+    quali = _results([["HAD", "6", "Isack Hadjar", "Red Bull", "", None, 1, "", "", 0]])
+    call = pd.DataFrame({"Driver": ["HAD", "VER"], "QualifyingPosition": [1, 2], "DriverFullName": ["Isack Hadjar", "VER"]})
+    openf1_list = {code: {"team": "Red Bull Racing", "name": name, "color": "#4781d7"} for code, name in (("HAD", "Isack Hadjar"), ("VER", "Max Verstappen"))}
+    rows = entrants(call, quali, openf1_list)
+    assert [(r["code"], r["name"], r["team"], r["color"]) for r in rows] == [
+        ("HAD", "Isack Hadjar", "Red Bull", "#4781d7"), ("VER", "Max Verstappen", "Red Bull", "#4781d7")]
+
+
+def test_openf1_names_are_written_as_people_write_them(monkeypatch):
+    names = {1: "Max VERSTAPPEN", 2: "ZHOU Guanyu", 3: "Nyck DE VRIES", 4: None}
+    monkeypatch.setattr(openf1, "get", lambda endpoint, **params: [{"driver_number": n, "name_acronym": str(n), "full_name": name} for n, name in names.items()])
+    openf1.driver_info.cache_clear()
+    assert [d["name"] for d in openf1.driver_info(-1).values()] == ["Max Verstappen", "Zhou Guanyu", "Nyck De Vries", None]
+    openf1.driver_info.cache_clear()
 
 
 def test_prediction_payload_is_json_safe():
@@ -81,7 +98,18 @@ def test_configs_follow_the_circuit_not_the_event_name(calendars):
     madrid = circuits.config_for(2026, 14)
     assert barcelona.historical_round == 9, "2026 Barcelona GP learns from 2025's Spanish GP at the same track"
     assert madrid.historical_round is None, "Madrid is new for 2026: no history"
-    assert madrid.race_name == "Spanish Grand Prix" and madrid.outline_id == "es-2026"
+    assert madrid.race_name == "Spanish Grand Prix"
+
+
+def test_last_years_calendar_has_to_be_there_to_say_there_was_no_race(calendars, monkeypatch):
+    def calendar(year):
+        if year == 2025:
+            raise ConnectionError("down")
+        return CALENDARS[year]
+
+    monkeypatch.setattr(sessions, "race_calendar", calendar)
+    with pytest.raises(ConnectionError):
+        circuits.config_for(2026, 7)
 
 
 def test_config_carries_circuit_tuning_and_calendar_facts(calendars):
@@ -215,6 +243,6 @@ def test_a_new_circuit_says_from_when_it_can_come_up(tmp_path, monkeypatch):
     ex.write_circuits(tmp_path)
     circuits = json.loads((tmp_path / "circuits.json").read_text())
     assert circuits["monza"] == {"name": "monza"}
-    assert circuits["spa"]["since"] == (date.today() + timedelta(days=2)).isoformat()  # when today's puzzle is over everywhere
+    assert circuits["spa"]["since"] == (ex.now().date() + timedelta(days=2)).isoformat()  # when today's puzzle is over everywhere
     ex.write_circuits(tmp_path)
     assert json.loads((tmp_path / "circuits.json").read_text()) == circuits

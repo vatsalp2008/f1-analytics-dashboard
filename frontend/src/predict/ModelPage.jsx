@@ -55,7 +55,7 @@ function Figures({ seasons, year }) {
         : 'Not good enough yet. Just say that everyone finishes where they qualified, and on average you’re closer to the result.'}</p>
       <table>
         <thead>
-          <tr><td />{all.map((s) => <th key={s.year} scope="colgroup" colSpan={2} data-on={s === shown || undefined}><b className="wide">{s.year}</b> {s.races} races</th>)}</tr>
+          <tr><td />{all.map((s) => <th key={s.year} scope="colgroup" colSpan={2} data-on={s === shown || undefined}><b className="wide">{s.year}</b> {count(s.races, 'race')}</th>)}</tr>
           <tr><td />{all.flatMap((s) => ['Model', 'Quali'].map((who) => <th key={`${s.year}${who}`} scope="col" data-on={s === shown || undefined}>{who}</th>))}</tr>
         </thead>
         <tbody>

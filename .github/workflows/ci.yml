@@ -65,7 +65,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # Builds the GitHub Pages version and tests that.
+      # Builds the site and tests that.
       - run: npx playwright test --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -74,12 +74,18 @@ jobs:
           path: frontend/playwright-report
           retention-days: 7
 
+  preview:
+    name: Preview
+    # Not for pull requests from other people's copies of this repository: they aren't given its secrets.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/deploy.yml
+    with:
+      preview: pr-${{ github.event.number }}
+    secrets: inherit
+
   deploy:
-    name: Deploy to GitHub Pages
+    name: Deploy
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [python, web, browser]
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
     uses: ./.github/workflows/deploy.yml
+    secrets: inherit

@@ -1,0 +1,15 @@
+# For how long browsers keep files (read by Cloudflare, see wrangler.jsonc). They check everything else
+# for a newer version each time, so new race data shows up at once.
+
+# The names in here change whenever the contents do
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+/img/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+
+/*
+  X-Content-Type-Options: nosniff

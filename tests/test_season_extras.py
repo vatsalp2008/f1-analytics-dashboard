@@ -79,7 +79,7 @@ def test_standings_shape_is_what_jolpica_sends(monkeypatch, season):
              "Constructors": [{"name": "Sauber"}, {"name": "Ferrari"}]}]}],
         f"{season}/constructorstandings": [{"round": "5", "ConstructorStandings": [{"points": "120", "wins": "3", "Constructor": {"name": "Ferrari"}}]}],
     }
-    monkeypatch.setattr(extras, "jolpica", lambda path, table, rows: sent[path])
+    monkeypatch.setattr(extras.jolpica, "fetch", lambda path, table, rows: sent[path])
     table = extras.standings(season)
     assert table["round"] == 5 and table["teams"] == [{"pos": 1, "team": "Ferrari", "points": 120, "wins": 3}]
     assert table["drivers"][0]["team"] == "Ferrari", "the team they drive for now"

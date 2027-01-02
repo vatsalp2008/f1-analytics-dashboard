@@ -1,7 +1,8 @@
 /**
- * The site's news. GET /api/news answers {bbc, guardian}: each {stories: [{title, text, link, date}]},
- * or null if it couldn't be fetched. It runs as a Cloudflare Worker next to the static site
- * (see wrangler.jsonc), and vite.config.js runs the same code on your own computer.
+ * What the site needs beyond its files: the news. GET /api/news answers {bbc, guardian}, each
+ * {stories: [{title, text, link, date}]} or null if it couldn't be fetched. It runs as a Cloudflare Worker,
+ * for every request that isn't for a file (see wrangler.jsonc), and vite.config.js runs the same code for
+ * the news on your own computer.
  *
  * The BBC's feed is passed on whole and in its own order, as its terms ask. The Guardian's
  * needs a free key, kept in a secret called GUARDIAN_KEY; without one that half stays null.
@@ -72,8 +73,12 @@ async function news(key) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (pathname !== '/api/news') return Response.json({ error: 'Not found' }, { status: 404 });
-    if (request.method !== 'GET' && request.method !== 'HEAD') return Response.json({ error: 'Only GET' }, { status: 405, headers: { Allow: 'GET, HEAD' } });
-    return news(env?.GUARDIAN_KEY);
+    if (pathname === '/api/news') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return Response.json({ error: 'Only GET' }, { status: 405, headers: { Allow: 'GET, HEAD' } });
+      return news(env?.GUARDIAN_KEY);
+    }
+    // A file that isn't there must say so. Given the page instead, a browser would keep that in the file's place
+    if (/^\/api\/|\.\w+$/.test(pathname)) return Response.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return env.ASSETS.fetch(request); // a page, for something that doesn't say it's opening one: an old browser, or the preview of a link
   },
 };

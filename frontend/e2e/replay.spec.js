@@ -131,7 +131,7 @@ test('a link to a moment opens there, behind the same car', async ({ page, conte
   await page.getByRole('button', { name: 'Copy a link to this moment' }).click();
   await expect(page.getByText('Link to this moment copied')).toBeVisible();
   const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-  expect(link.pathname).toBe('/f1-analytics-dashboard/replay/2026/9');
+  expect(link.pathname).toBe('/replay/2026/9');
   expect(link.searchParams.get('driver')).toBe('VER');
   expect(Number(link.searchParams.get('t'))).toBeGreaterThanOrEqual(1500);
   // An odd link still opens the race

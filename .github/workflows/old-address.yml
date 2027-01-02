@@ -1,0 +1,44 @@
+name: Old address
+
+# Turns the site's old address, on GitHub Pages, into a signpost: every link to it opens the same page at the new
+# address. Run it by hand from the Actions tab once the new site works, and again if its address ever changes.
+on:
+  workflow_dispatch:
+    inputs:
+      address:
+        description: The new address, such as https://f1-analytics.example.workers.dev
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  signpost:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write the new address on it
+        env:
+          ADDRESS: ${{ inputs.address }}
+        run: |
+          [[ "$ADDRESS" =~ ^https://[a-z0-9.-]+/?$ ]] || { echo "::error::Not a web address: $ADDRESS"; exit 1; }
+          curl --silent --show-error --fail --user-agent site-check/1.0 --output /dev/null "${ADDRESS%/}/predict/2026/9"
+          mkdir signpost
+          sed "s#NEW_ADDRESS#${ADDRESS%/}#g" .github/old-address.html > signpost/index.html
+          cp signpost/index.html signpost/404.html # what GitHub Pages shows for every other address
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: signpost
+      - id: deployment
+        uses: actions/deploy-pages@v5

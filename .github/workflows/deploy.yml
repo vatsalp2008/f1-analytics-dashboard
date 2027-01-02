@@ -1,54 +1,74 @@
 name: Deploy site
 
-# Called by CI after tests pass on main, by the race-weekend workflow after it
-# publishes a new prediction, or run by hand from the Actions tab.
+# Builds the site and puts it on Cloudflare (settings in frontend/wrangler.jsonc). Called by CI once the tests pass
+# on main, by the race-weekend workflow when there is new data, or run by hand from the Actions tab. For a pull
+# request it makes a preview instead: the same site at an address of its own, which search engines are told to skip.
 on:
   workflow_call:
     inputs:
-      ref:
-        description: Git ref to build (defaults to the commit that triggered the caller)
+      preview:
+        description: Name of the preview to make, instead of updating the site itself
         type: string
         required: false
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: deploy-${{ inputs.preview || 'site' }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  cloudflare:
+    name: Cloudflare
     runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.preview && 'preview' || 'production' }}
+      url: ${{ steps.deploy.outputs.url }}
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          # The site is always built from the newest main: a deploy that waited for its tests would otherwise
+          # take back race data that arrived in the meantime.
+          ref: ${{ inputs.preview && github.sha || 'main' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-        working-directory: frontend
-      - run: npm run build:pages
-        working-directory: frontend
+      - run: npm run build
+      - name: Put it on Cloudflare
+        id: deploy
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: frontend/dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+          PREVIEW: ${{ inputs.preview }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GUARDIAN_KEY: ${{ secrets.GUARDIAN_KEY }} # optional: without it the news is the BBC's only
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/deployed.ndjson
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -n "$PREVIEW" ] && [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::No preview: this repository has no secret called CLOUDFLARE_API_TOKEN (see the README)"
+            exit 0
+          fi
+          jq -n 'if env.GUARDIAN_KEY == "" then {} else {GUARDIAN_KEY: env.GUARDIAN_KEY} end' > "$RUNNER_TEMP/secrets.json"
+          if [ -n "$PREVIEW" ]; then how=(preview --name "$PREVIEW"); else how=(deploy); fi
+          npx --yes wrangler@4.177.0 "${how[@]}" --secrets-file "$RUNNER_TEMP/secrets.json"
+          url=$(jq -rs '[.[] | (.targets // .preview_urls // [])[] | select(startswith("https://"))][0] // ""' "$WRANGLER_OUTPUT_FILE_PATH")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Online at $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: See that it answers
+        if: steps.deploy.outputs.url
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        # A file, a page, and a page that only the worker can give. New versions take a few seconds to get everywhere.
+        run: |
+          for path in /data/seasons.json / /predict/2026/9; do
+            curl --silent --show-error --fail --retry 10 --retry-all-errors --retry-delay 5 --user-agent site-check/1.0 \
+              --output /dev/null --write-out "%{http_code} $path\n" "${URL%/}$path"
+          done

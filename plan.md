@@ -5,9 +5,8 @@ tracks what has been built and what could come next.
 
 ## Done
 
-- **Data after the F1 TV lockdown.** Race results through FastF1/Jolpica; previous-year lap times, lap-by-lap
-  positions, team colours and qualifying entry lists from OpenF1. Schedule and session loads are memoised to
-  stay under FastF1's 500 requests/hour cap.
+- **Data after the F1 TV lockdown.** Results, qualifying and points from Jolpica, a season at a time to stay within its
+  limits; previous-year lap times, lap-by-lap positions, team colours and entry lists from OpenF1.
 - **Honest scoring.** Every race is backtested on pre-race information only and compared with the "finish where
   you started" baseline. The made-up confidence score is gone.
 - **Any season.** Race configs come from the official calendar plus per-circuit tuning in
@@ -27,16 +26,18 @@ tracks what has been built and what could come next.
   is, race by race. It replaces the last page with the old design.
 - **Play.** What if…? changes any race of a season and counts both championships again, with a link to share each
   version. The daily challenge is one puzzle a day for everyone: a circuit, a driver, a race or a podium to name.
-- **Live predictions.** `.github/workflows/race-weekend.yml` publishes the model's call after qualifying (with
-  the live forecast) and scores that published call after the race, then redeploys.
-- **Tests and CI.** pytest, Vitest and Playwright smoke tests (desktop, phone, reduced motion) on every pull
-  request; GitHub Pages deploy from `main`.
+- **A season that looks after itself.** `.github/workflows/race-weekend.yml` publishes the model's call after qualifying,
+  with the real forecast, and scores that exact call after the race. The result, the points and the replay follow, and
+  are checked against the official result for two weeks. It says so when something is missing.
+- **Tests and CI.** pytest, Vitest and Playwright (desktop, phone, reduced motion) on every pull request, each with a
+  preview of its own on Cloudflare. `main` goes online once they pass.
 
 ## The redesign, in progress
 
 Each step is a pull request into `next`. The live site doesn't change until `next` is merged into `main`.
 
-1. **Launch** on Cloudflare, with the old address redirecting.
+1. **Launch.** Everything for Cloudflare is ready, and so is the signpost for the old address. What's left is merging
+   `next` into `main`, and then running the *Old address* workflow.
 2. **A driving game** on the same 3D tracks.
 
 ## Next ideas, ranked by value

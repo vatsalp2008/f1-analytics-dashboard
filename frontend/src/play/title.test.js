@@ -1,4 +1,4 @@
-import { readData } from '../testing/data';
+import { readData, readTable } from '../testing/data';
 import { championship, changed, entered, fromSearch, homeOf, isOfficial, letGo, moved, movesTo, OFFICIAL, orderIn, putBack, racesOf, sameVersion, settledAfter, toSearch, withMoves } from './title';
 
 /** A season of Grands Prix, each given as its finishing order, then "|" and who stopped with the place they had: 'AAA BBB | CCC1'. */
@@ -17,11 +17,14 @@ const table = (rows) => rows.map((r) => [r.id, r.points]);
 
 describe.each(readData('seasons.json').seasons.map((s) => s.season))('the %i season', (year) => {
   const season = readData(`${year}/season.json`);
-  const official = readData(`${year}/standings.json`);
+  const official = readTable(year);
   const races = racesOf(season);
 
-  it('is the official one until something changes: every place, point and win, for drivers and teams', () => {
-    const { drivers, teams } = championship(races.filter((r) => r.round <= official.round)); // results can be out before the table is
+  it.skipIf(!official)('is the official one until something changes: every place, point and win, for drivers and teams', () => {
+    const counted = races.filter((r) => r.round <= official.round); // results can be out before the table is
+    const like = { drivers: official.drivers.map((d) => ({ id: d.code })), teams: official.teams.map((t) => ({ id: t.team })) }; // no rule puts one of two who are level on everything first
+    const { drivers, teams } = championship(counted, OFFICIAL, like);
+    expect(new Set(championship(counted).drivers.map((d) => d.id))).toEqual(new Set(official.drivers.map((d) => d.code)));
     expect(drivers.map(({ id, points, wins }, i) => [i + 1, id, points, wins])).toEqual(official.drivers.map((d) => [d.pos, d.code, d.points, d.wins]));
     expect(teams.map(({ id, points, wins }, i) => [i + 1, id, points, wins])).toEqual(official.teams.map((t) => [t.pos, t.team, t.points, t.wins]));
   });
