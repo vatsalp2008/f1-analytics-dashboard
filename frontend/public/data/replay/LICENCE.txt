@@ -1,0 +1,11 @@
+Race replay data
+================
+
+Adapted from OpenF1 (https://openf1.org): car positions resampled, repaired and
+packed; laps, tyres, pit stops and race control messages reshaped.
+
+Licensed under CC BY-NC-SA 4.0, like the original:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+You may share and adapt it for non-commercial purposes if you credit OpenF1 and
+keep the same licence. Not affiliated with Formula 1 or the FIA.

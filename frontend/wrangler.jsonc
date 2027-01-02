@@ -1,0 +1,19 @@
+{
+  // Hosting on Cloudflare: the built site as static files, and worker/index.js for whatever isn't one.
+  // .github/workflows/deploy.yml puts it online. Check it with: npx wrangler deploy --dry-run
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "f1-analytics",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // A browser opening a page gets index.html, without running the worker
+    "not_found_handling": "single-page-application"
+  },
+  // Left out on purpose: "cache". It keeps the worker's answers, but makes every file of the site count towards the
+  // free plan's 100,000 requests a day as well. Without it files are free, and the worker has the news kept by itself.
+
+  // Every pull request gets an address of its own (.github/workflows/ci.yml), with the same settings
+  "previews": {}
+}

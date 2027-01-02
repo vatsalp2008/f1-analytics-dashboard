@@ -30,7 +30,7 @@ jobs:
       - run: python -m pytest -q
 
   web:
-    name: Lint, unit tests, build, browser smoke tests
+    name: Lint and unit tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,22 +45,47 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+
+  browser:
+    name: Browser tests (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, phone, reduced-motion] # as in frontend/playwright.config.js
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # Builds the GitHub Pages version and runs the smoke tests against it.
-      - run: npx playwright test
+      # Builds the site and tests that.
+      - run: npx playwright test --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: frontend/playwright-report
           retention-days: 7
 
-  deploy:
-    name: Deploy to GitHub Pages
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [python, web]
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
+  preview:
+    name: Preview
+    # Not for pull requests from other people's copies of this repository: they aren't given its secrets.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     uses: ./.github/workflows/deploy.yml
+    with:
+      preview: pr-${{ github.event.number }}
+    secrets: inherit
+
+  deploy:
+    name: Deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, web, browser]
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit

@@ -1,31 +1,47 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import Nav from './components/rosso/Nav';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
-import Landing from './pages/Landing';
-import './styles/rosso.css';
+import Garage from './garage/Garage';
 
-const RaceFlow = lazy(() => import('./pages/RaceFlow'));
-const ReplayPage = lazy(() => import('./pages/ReplayPage'));
+const Credits = lazy(() => import('./pages/Credits'));
+const ReplayPage = lazy(() => import('./watch/ReplayPage'));
+const CallPage = lazy(() => import('./predict/CallPage'));
+const TitlePage = lazy(() => import('./play/TitlePage'));
+const DailyPage = lazy(() => import('./play/DailyPage'));
 
 function ScrollToTop() {
-  const { pathname, hash } = useLocation();
-  useEffect(() => { if (!hash) window.scrollTo({ top: 0, behavior: 'instant' }); }, [pathname, hash]);
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [pathname]);
   return null;
+}
+
+/** Where a season and a race used to be: shared links still work. */
+function OldLink() {
+  const { season, round } = useParams();
+  return <Navigate to={round ? `/predict/${season}/${round}` : `/predict/${season}`} replace />;
 }
 
 export default function App() {
   return (
     <>
       <ScrollToTop />
-      <Nav />
       <ErrorBoundary>
-        <Suspense fallback={<p className="status-msg">Loading…</p>}>
+        <Suspense fallback={<p className="message" role="status">Loading…</p>}>
           <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/season/:season" element={<Landing />} />
-            <Route path="/race/:season/:round" element={<RaceFlow />} />
-            <Route path="/replay" element={<ReplayPage />} />
+            <Route element={<Garage />}>
+              <Route path="/" element={null} />
+              <Route path="/start" element={null} />
+              <Route path="/start/:team" element={null} />
+              <Route path="/replay/:season?" element={null} />
+              <Route path="/predict/:season?" element={null} />
+            </Route>
+            <Route path="/replay/:season/:round" element={<ReplayPage />} />
+            <Route path="/predict/:season/:round" element={<CallPage />} />
+            <Route path="/play/title/:season?" element={<TitlePage />} />
+            <Route path="/play/daily/:number?" element={<DailyPage />} />
+            <Route path="/season/:season" element={<OldLink />} />
+            <Route path="/race/:season/:round" element={<OldLink />} />
+            <Route path="/credits" element={<Credits />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

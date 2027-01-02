@@ -1,6 +1,8 @@
 """Offline tests for the site exporter's building blocks (no FastF1, OpenF1 or GitHub calls)."""
+import json
 import math
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -9,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.predictions_service import build_prediction_payload  # noqa: E402
-from scripts.export_site_data import classification  # noqa: E402
+from scripts.export_site_data import classification, entrants  # noqa: E402
 from utils import openf1  # noqa: E402
 from utils.circuit_outlines import outline_path  # noqa: E402
 from utils import circuits, sessions  # noqa: E402
@@ -26,16 +28,35 @@ def test_classification_orders_finishers_and_maps_status_codes():
         ["HAM", "44", "Lewis Hamilton", "Ferrari", "", 0, 20, "D", "Disqualified", 0],
         ["LEC", "16", "Charles Leclerc", "Ferrari", "DC0000", 2, 1, "1", "Finished", 25],
         ["NOR", "4", "Lando Norris", "McLaren", "FF8000", 1, 19, "R", "Retired", 0],
+        ["BOR", "5", "Gabriel Bortoleto", "Audi", "", 6, 11, "11", "Finished", 0],
         [None, "99", "Ghost", "", "", 3, None, "", "", 0],
     ])
     rows = classification(df, info={"HAM": {"color": "#e80020"}})
-    assert [r["code"] for r in rows] == ["LEC", "NOR", "HAM"]
-    lec, nor, ham = rows
+    assert [r["code"] for r in rows] == ["LEC", "BOR", "NOR", "HAM"]
+    lec, bor, nor, ham = rows
     assert lec["finish"] == "1" and lec["color"] == "#DC0000" and lec["points"] == 25.0
     assert nor["finish"] == "DNF"
     assert ham["finish"] == "DSQ"
-    assert ham["grid"] is None, "a pit-lane start (grid 0) has no grid slot"
+    assert lec["grid"] == 2
+    assert ham["grid"] is None and bor["grid"] is None, "a pit-lane start has no grid slot: it's 0, or a place after the last car's"
     assert ham["color"] == "#e80020", "missing FastF1 colours fall back to OpenF1"
+
+
+def test_someone_without_a_qualifying_time_gets_the_official_name_of_their_team():
+    quali = _results([["HAD", "6", "Isack Hadjar", "Red Bull", "", None, 1, "", "", 0]])
+    call = pd.DataFrame({"Driver": ["HAD", "VER"], "QualifyingPosition": [1, 2], "DriverFullName": ["Isack Hadjar", "VER"]})
+    openf1_list = {code: {"team": "Red Bull Racing", "name": name, "color": "#4781d7"} for code, name in (("HAD", "Isack Hadjar"), ("VER", "Max Verstappen"))}
+    rows = entrants(call, quali, openf1_list)
+    assert [(r["code"], r["name"], r["team"], r["color"]) for r in rows] == [
+        ("HAD", "Isack Hadjar", "Red Bull", "#4781d7"), ("VER", "Max Verstappen", "Red Bull", "#4781d7")]
+
+
+def test_openf1_names_are_written_as_people_write_them(monkeypatch):
+    names = {1: "Max VERSTAPPEN", 2: "ZHOU Guanyu", 3: "Nyck DE VRIES", 4: None}
+    monkeypatch.setattr(openf1, "get", lambda endpoint, **params: [{"driver_number": n, "name_acronym": str(n), "full_name": name} for n, name in names.items()])
+    openf1.driver_info.cache_clear()
+    assert [d["name"] for d in openf1.driver_info(-1).values()] == ["Max Verstappen", "Zhou Guanyu", "Nyck De Vries", None]
+    openf1.driver_info.cache_clear()
 
 
 def test_prediction_payload_is_json_safe():
@@ -77,7 +98,18 @@ def test_configs_follow_the_circuit_not_the_event_name(calendars):
     madrid = circuits.config_for(2026, 14)
     assert barcelona.historical_round == 9, "2026 Barcelona GP learns from 2025's Spanish GP at the same track"
     assert madrid.historical_round is None, "Madrid is new for 2026: no history"
-    assert madrid.race_name == "Spanish Grand Prix" and madrid.outline_id == "es-2026"
+    assert madrid.race_name == "Spanish Grand Prix"
+
+
+def test_last_years_calendar_has_to_be_there_to_say_there_was_no_race(calendars, monkeypatch):
+    def calendar(year):
+        if year == 2025:
+            raise ConnectionError("down")
+        return CALENDARS[year]
+
+    monkeypatch.setattr(sessions, "race_calendar", calendar)
+    with pytest.raises(ConnectionError):
+        circuits.config_for(2026, 7)
 
 
 def test_config_carries_circuit_tuning_and_calendar_facts(calendars):
@@ -151,14 +183,6 @@ def _race(rnd, finishes, status="completed", circuit="x", rho=0.5, grid_rho=0.6)
             if status == "completed" else None}
 
 
-def test_featured_race_is_ferraris_best_result_preferring_monaco_then_latest():
-    races = [_race(7, {"HAM": "1", "LEC": "4"}), _race(9, {"LEC": "1", "HAM": "DNF"}), _race(12, {"LEC": "2"})]
-    assert ex.pick_featured(races) == 9
-    races.append(_race(14, {"LEC": "1"}, circuit="monaco"))
-    assert ex.pick_featured(races) == 14
-    assert ex.pick_featured([_race(1, {}, status="scheduled")]) == 1
-
-
 def test_season_aggregate_counts_only_scored_races():
     races = [_race(1, {}, rho=0.8, grid_rho=0.6), _race(2, {}, rho=0.2, grid_rho=0.6), _race(3, {}, status="predicted")]
     agg = ex.season_aggregate(races)
@@ -170,7 +194,7 @@ def test_index_points_at_the_next_race_that_has_not_run(tmp_path):
     def season_file(year, races):
         (tmp_path / str(year)).mkdir()
         (tmp_path / str(year) / "season.json").write_text(json.dumps(
-            {"season": year, "aggregate": None, "featured": None, "races": races}))
+            {"season": year, "aggregate": None, "races": races}))
     season_file(2026, [{"round": 1, "name": "A", "date": "2026-03-08", "status": "completed"},
                        {"round": 2, "name": "B", "date": "2026-03-15", "status": "predicted"}])
     season_file(2099, [{"round": 1, "name": "Future GP", "date": "2099-03-08", "status": "predicted"}])
@@ -187,3 +211,38 @@ def test_race_starts_combine_date_and_utc_time(monkeypatch):
     starts = ex.race_starts(2026)
     assert starts[21] == datetime(2026, 11, 22, 4, 0, tzinfo=timezone.utc)
     assert starts[22] == datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+
+
+def test_a_driver_who_stopped_goes_back_where_they_were_running():
+    def was(finish, grid, *places, season=2026, code="VER"):
+        race = {"season": season, "round": 22, "result": [{}] * 20, "laps": {"positions": {code: list(places)}}}
+        return ex.place_lost(race, {"code": code, "finish": finish, "grid": grid})
+    assert was("DNF", 8, 7, 6, 6, 6, 6, 6, 13) == 6, "they had fallen back before they stopped"
+    assert was("DNF", 4, 4, 4, 4, 3, 10, 22) == 4
+    assert was("DNF", 8, 19) == 8, "gone on the first lap: from the grid"
+    assert was("DNF", 7) == was("DNS", 7) == 7
+    assert was("DNF", None) == 20, "from the pit lane"
+    assert was("DSQ", 3, 9, 9, 9, 9, 2) == 2, "they had finished"
+    assert was("DSQ", 5, 5, 5, 5, season=2025, code="PIA") == 4, "a penalty for someone else had moved them up"
+
+
+def test_sprints_keep_everyone_and_what_each_place_scored():
+    row = lambda code, finish, grid, points=0.0: {"code": code, "finish": finish, "grid": grid, "points": points}  # noqa: E731
+    races = [{"round": 4}, {"round": 5, "sprint": [row("NOR", "1", 2, 8.0), row("VER", "3", 1), row("PIA", "2", 3, 7.0), row("ALB", "DNS", None)]}]
+    assert ex.sprint_results(races) == {5: {"order": ["NOR", "PIA", "VER"], "points": [8.0, 7.0], "out": [{"code": "ALB", "finish": "DNS", "was": 4}]}}
+
+
+def test_a_new_circuit_says_from_when_it_can_come_up(tmp_path, monkeypatch):
+    """The daily challenge deals from circuits.json, and what it asked on the days before must not change."""
+    monkeypatch.setattr(ex, "circuit_card", lambda circuit_id, outline: {"name": circuit_id})
+    (tmp_path / "calendar.json").write_text('{"events": [{"circuitId": "monza"}]}')
+    ex.write_circuits(tmp_path)
+    assert json.loads((tmp_path / "circuits.json").read_text()) == {"monza": {"name": "monza"}}  # there from the start
+
+    (tmp_path / "calendar.json").write_text('{"events": [{"circuitId": "monza"}, {"circuitId": "spa"}]}')
+    ex.write_circuits(tmp_path)
+    circuits = json.loads((tmp_path / "circuits.json").read_text())
+    assert circuits["monza"] == {"name": "monza"}
+    assert circuits["spa"]["since"] == (ex.now().date() + timedelta(days=2)).isoformat()  # when today's puzzle is over everywhere
+    ex.write_circuits(tmp_path)
+    assert json.loads((tmp_path / "circuits.json").read_text()) == circuits

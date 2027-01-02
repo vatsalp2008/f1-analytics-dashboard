@@ -1,0 +1,199 @@
+/* The garage itself, choosing a team and a driver, and the roller door. */
+
+/* ── the stage: wall, lettering, lights, car ── */
+.stage { position: fixed; inset: 0; overflow: hidden; isolation: isolate; background: radial-gradient(90% 75% at 50% 30%, var(--wall1), var(--wall2) 78%); }
+.stage .seams {
+  position: absolute; inset: 0 0 38%; opacity: .5;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .055) 0 1px, transparent 1px 11.1vw);
+  -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent);
+}
+.stage .pool {
+  position: absolute; left: 50%; top: var(--floor); width: 110vw; height: 74vh; transform: translate(-50%, -72%); transition: top 1s var(--ease);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--pool) 62%, transparent), color-mix(in srgb, var(--pool) 18%, transparent) 55%, transparent);
+}
+.stage .tubes { position: absolute; left: 0; right: 0; top: 0; height: 26vh; perspective: 520px; perspective-origin: 50% 130%; pointer-events: none; }
+.stage .tubes i {
+  position: absolute; left: 50%; top: 0; width: 13vw; height: 5px; margin-left: -6.5vw; border-radius: 9px; background: #fff; opacity: .92;
+  box-shadow: 0 0 14px 2px color-mix(in srgb, var(--acc) 80%, #fff), 0 0 70px 14px color-mix(in srgb, var(--pool) 75%, transparent);
+  transform: translate3d(calc(var(--n) * 17.5vw), 10px, 0) rotateZ(calc(var(--n) * 2deg));
+}
+.stage .word, .word-ruler span { font-weight: 900; text-transform: uppercase; white-space: nowrap; }
+.stage .word {
+  position: absolute; left: var(--word-left); top: var(--word-top); transform: translateX(var(--word-shift)); line-height: .74;
+  font-size: var(--word-size); font-stretch: var(--word-stretch); letter-spacing: var(--word-gap); user-select: none;
+  color: transparent; background: linear-gradient(180deg, var(--word1) 12%, var(--word2) 88%); -webkit-background-clip: text; background-clip: text;
+  transition: top 1s var(--ease), opacity .6s;
+}
+.word-ruler { position: absolute; visibility: hidden; font-size: 100px; }
+.word-ruler span { position: absolute; }
+.stage .floor { position: absolute; left: 0; right: 0; top: var(--floor); bottom: 0; transition: top 1s var(--ease); background: linear-gradient(180deg, color-mix(in srgb, var(--wall2) 55%, #000) 0, #000 85%); }
+.stage .floor::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 90% at 50% 0, color-mix(in srgb, var(--pool) 42%, transparent), transparent 75%); }
+.stage .floor::after { content: ""; position: absolute; left: -10%; right: -10%; top: 0; height: 2px; opacity: .55; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--acc) 70%, #fff) 50%, transparent); }
+
+.stage .car {
+  position: absolute; left: calc(var(--car-left) - var(--car-w) / 2); top: calc(var(--floor) - var(--car-w) * .2465); width: var(--car-w); pointer-events: none;
+  transition: left 1s var(--ease), top 1s var(--ease), width 1s var(--ease);
+}
+.stage .paint { position: relative; }
+.stage .car img { width: 100%; aspect-ratio: 2000 / 498; }
+.stage .car .real { position: relative; filter: drop-shadow(0 -2px 26px color-mix(in srgb, var(--pool) 45%, transparent)); }
+.stage .car .shadow { position: absolute; left: 1%; right: 1%; bottom: -1.5%; height: 11%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .95), rgba(0, 0, 0, .5) 60%, transparent); }
+.stage .car .mirror {
+  position: absolute; left: 0; top: 98.5%; transform: scaleY(-1); opacity: .34; filter: blur(2.5px);
+  -webkit-mask-image: linear-gradient(0deg, #000, transparent 72%); mask-image: linear-gradient(0deg, #000, transparent 72%);
+}
+.stage .car .gleam {
+  position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; mix-blend-mode: screen;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .5) 50%, transparent 58%) no-repeat; background-size: 260% 100%; background-position: 130% 0;
+  animation: gleam 8s 2.5s infinite;
+}
+@keyframes gleam { 0% { background-position: 130% 0; } 26%, 100% { background-position: -60% 0; } }
+
+/* the lights come on as the door goes up */
+.stage .dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.stage.waking .car, .stage.waking .word, .stage.waking .floor, .stage.waking .pool { transition: none; }
+.stage.waking .tubes i { animation: flicker 1s both; animation-delay: calc(.1s + var(--k) * .11s); }
+.stage.waking .dark { animation: dark 1.25s both; }
+@keyframes flicker { 0%, 14%, 22%, 34% { opacity: 0; } 10%, 18%, 30% { opacity: .8; } 45%, 100% { opacity: .92; } }
+@keyframes dark { 0% { opacity: .82; } 30% { opacity: .7; } 34% { opacity: .35; } 42% { opacity: .62; } 60% { opacity: .15; } 100% { opacity: 0; } }
+
+/* ── choose a team: the grid as eleven lanes ── */
+.start { position: relative; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow: clip; background: #08090b; }
+.start.leaving { position: fixed; left: 0; right: 0; }
+.start.leaving ~ .stage { z-index: 5; }
+.start.leaving ~ .stage .word { transition: none; } /* the script fades it in */
+.start.leaving ~ .pick { z-index: 6; }
+.start header { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; padding: clamp(18px, 3.2vh, 34px) var(--gut) clamp(12px, 2vh, 20px); }
+.start h1 { font-size: clamp(38px, 6.2vw, 92px); }
+.start header > div { display: flex; align-items: center; gap: 24px; padding-bottom: .5em; }
+.start header p { max-width: 25em; color: #c3c6cd; font-size: clamp(15px, 1.2vw, 18px); }
+.lanes { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.lanes li { flex: 1 1 0; min-height: 54px; display: flex; transition: flex-grow .5s var(--ease); }
+.lane { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; padding: 0 var(--gut); transition: filter .35s; }
+.lane:focus-visible { outline-offset: -4px; }
+.lane .road { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(90deg, var(--wall2), var(--wall1) 58%, color-mix(in srgb, var(--pool) 60%, var(--wall1))); }
+.lane .road::after { content: ""; position: absolute; left: calc(100% - var(--ahead)); right: 0; bottom: 16%; height: 40%; filter: blur(13px); opacity: .65; background: linear-gradient(90deg, color-mix(in srgb, var(--word1) 85%, transparent), transparent 85%); }
+.lane .place { position: relative; width: 1.4em; font-size: clamp(16px, 1.5vw, 22px); color: rgba(255, 255, 255, .78); font-variant-numeric: tabular-nums; }
+.lane .label { position: relative; z-index: 3; display: flex; align-items: baseline; gap: 2px 20px; }
+.lane .name { font-size: clamp(19px, 2.3vw, 34px); white-space: nowrap; text-shadow: 0 2px 18px rgba(0, 0, 0, .35); transition: font-size .45s var(--ease); }
+.lane .pts { font-size: clamp(14px, 1.1vw, 17px); color: rgba(255, 255, 255, .82); white-space: nowrap; }
+.lane .ride { position: absolute; right: calc(var(--ahead) - 24vw); bottom: 4px; width: min(24vw, 41vh); z-index: 2; transition: width .5s var(--ease), right .6s var(--ease); }
+.lane .ride img { width: 100%; aspect-ratio: 760 / 189; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .55)); }
+.lane .crew { position: absolute; left: 36.5%; bottom: 0; z-index: 1; display: flex; gap: 6px; height: 100%; overflow: hidden; opacity: 0; pointer-events: none; /* unseen, they hang over the next lane */ transform: translateY(40%); transition: opacity .3s, transform .5s var(--ease); }
+.lane .crew img { height: 118%; margin-top: 6px; }
+.lane .crew img + img { margin-left: -4%; }
+@media (hover: hover) and (min-width: 901px) {
+  .lanes:has(.lane:hover) .lane:not(:hover), .lanes:has(.lane:focus-visible) .lane:not(:focus-visible) { filter: brightness(.58) saturate(.8); }
+  .lanes li:has(.lane:hover), .lanes li:has(.lane:focus-visible) { flex-grow: 2.7; }
+  .lane:hover .label, .lane:focus-visible .label { flex-direction: column; }
+  .lane:hover .name, .lane:focus-visible .name { font-size: clamp(28px, 4.1vw, 62px); }
+  .lane:hover .ride, .lane:focus-visible .ride { width: min(36vw, 72vh); right: calc((var(--ahead) - 27vw) * .35 + 4vw); }
+  .lane:hover .crew, .lane:focus-visible .crew { opacity: 1; transform: none; }
+}
+
+/* ── choose a driver: both of them behind their car ── */
+.stage .pair { position: absolute; left: 50%; top: calc(var(--floor) - 72vh + 1vh); width: min(1120px, 92vw); height: 72vh; transform: translateX(-50%); display: grid; grid-template: minmax(0, 1fr) / 1fr 1fr; }
+.who { position: relative; display: flex; justify-content: center; align-items: flex-end; min-width: 0; min-height: 0; height: 100%; transition: opacity .3s, filter .3s; }
+.who .rise { display: block; height: 100%; }
+.who img {
+  height: 100%; max-width: none; transform-origin: 50% 100%; transition: transform .6s var(--ease); filter: drop-shadow(0 0 40px rgba(0, 0, 0, .5));
+  -webkit-mask: linear-gradient(#000 78%, transparent 98%), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); -webkit-mask-composite: source-in;
+  mask: linear-gradient(#000 78%, transparent 98%), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-composite: intersect;
+}
+.pair:has(.who:hover) .who:not(:hover), .pair:has(.who:focus-visible) .who:not(:focus-visible) { opacity: .5; filter: grayscale(.85) brightness(.6); }
+.who:hover img, .who:focus-visible img { transform: scale(1.05); }
+.who:focus-visible { outline-offset: -6px; }
+
+.pick { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.pick h1 { position: absolute; left: 0; right: 0; top: clamp(20px, 4.2vh, 44px); padding: 0 var(--gut); text-align: center; font-size: min(6.4vw, clamp(26px, 3.3vw, 50px)); }
+.pick .tag { position: absolute; top: calc(var(--floor) - 47vh); text-shadow: 0 3px 26px rgba(0, 0, 0, .75); transition: opacity .3s; }
+.pick .tag[style*="opacity"] { transition: none; } /* while the script fades it in */
+.pick .tag.left { left: max(3vw, calc(50vw - 660px)); }
+.pick .tag.right { right: max(3vw, calc(50vw - 660px)); text-align: right; }
+.pick .tag.dim { opacity: .35; }
+.pick .tag i { display: block; font-style: normal; font-size: clamp(46px, 7.6vw, 118px); line-height: .92; color: transparent; -webkit-text-stroke: 2px #fff; }
+.pick .tag b { display: block; font-size: clamp(24px, 3.3vw, 54px); }
+.pick .tag span { color: rgba(255, 255, 255, .92); font-weight: 500; }
+.pick .foot { position: absolute; left: 0; right: 0; bottom: clamp(18px, 4vh, 42px); display: flex; gap: 12px; justify-content: center; }
+.pick .foot > *, .everyone { pointer-events: auto; }
+
+.everyone { inset: auto 0 0; width: 100%; max-width: none; max-height: 74vh; margin: 0; border: 0; border-top: 1px solid rgba(255, 255, 255, .2); overflow: auto; color: inherit; background: rgba(8, 9, 12, .93); }
+.everyone::backdrop { background: rgba(0, 0, 0, .45); }
+.everyone[open] { animation: tray .5s var(--ease); }
+@keyframes tray { from { transform: translateY(100%); } }
+.everyone .inside { padding: 26px var(--gut) 34px; }
+.everyone h2 { font-size: 26px; margin-bottom: 18px; }
+.everyone .faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+.everyone button { display: block; width: 100%; border-radius: 14px; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--c, #888) 82%, #000), color-mix(in srgb, var(--c, #888) 40%, #000)); }
+.everyone button img { width: 100%; aspect-ratio: 4 / 5; }
+.everyone button span { display: block; padding: 8px 10px; background: rgba(0, 0, 0, .55); font-weight: 600; font-size: 14px; }
+
+/* ── choose a race: the season as a wall of circuits. Its frame and top bar are the dashboard's ── */
+.races { padding-bottom: 8px; }
+.races .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin-top: calc(var(--floor) - 74px); padding: 20px var(--gut) 18px; }
+.races h1 { font-size: clamp(27px, 2.9vw, 42px); }
+.races .seasons { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(8, 9, 12, .6); border: 1px solid rgba(255, 255, 255, .22); }
+.races .seasons a { padding: 9px 17px; border-radius: 99px; font-size: 16px; transition: background .2s, color .2s; }
+.races .seasons a:hover { background: rgba(255, 255, 255, .16); }
+.races .seasons a[aria-current] { background: var(--prim); color: var(--ink); }
+.races .ways { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.circuits { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; padding: 0 var(--gut); }
+.race-card {
+  position: relative; display: grid; grid-template: auto 1fr auto auto / minmax(0, 1fr) 88px; gap: 1px 8px; height: 182px; padding: 14px 16px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, .16);
+  background: linear-gradient(180deg, rgba(14, 16, 21, .62), rgba(8, 9, 12, .86)); transition: transform .35s var(--ease), border-color .25s;
+}
+.race-card .outline { grid-area: 1 / 2 / 3; width: 88px; height: 88px; transition: transform .6s var(--ease); }
+.race-card .outline.draw path { animation-duration: 1.8s; }
+.race-card small, .race-card .note { font-size: 14px; line-height: 1.4; color: rgba(255, 255, 255, .86); }
+.race-card > b { grid-column: 1 / 3; font-size: 20px; line-height: 1.15; }
+.race-card .results { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.result { padding: 4px 9px; border-radius: 8px; background: rgba(255, 255, 255, .13); font-size: 14px; line-height: 1.35; }
+.result[data-top] { background: var(--prim); color: var(--ink); }
+.race-card[data-won] { border-color: var(--prim); background: linear-gradient(165deg, color-mix(in srgb, var(--wall1) 88%, var(--pool)), rgba(8, 9, 12, .88) 78%); }
+.race-card:hover, .race-card:focus-visible { transform: translateY(-5px); border-color: #fff; }
+.race-card:hover .outline, .race-card:focus-visible .outline { transform: scale(1.14); }
+
+/* ── the roller door between choosing and the dashboard ── */
+.door {
+  position: fixed; inset: -2% 0; z-index: 60; transform: translateY(-104%); display: grid; place-items: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .7);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(0, 0, 0, .35)),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, .2) 0 2px, rgba(0, 0, 0, .06) 2px 34px, rgba(0, 0, 0, .42) 34px 40px),
+    var(--wall1);
+}
+.door::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 16px; background: #0b0c0e; border-top: 3px solid var(--prim); }
+.door b { font-size: clamp(34px, 7.6vw, 122px); text-align: center; color: rgba(255, 255, 255, .95); mix-blend-mode: overlay; padding: 0 4vw; }
+
+/* ── tablets and phones ── */
+@media (max-width: 900px) {
+  .start header { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .start header > div { flex-wrap: wrap; gap: 12px 20px; padding: 0; }
+  .lanes li { min-height: 58px; }
+  .lane { gap: 12px; }
+  .lane .pts, .lane .crew { display: none; }
+  .lane .ride { width: min(49vw, 250px); right: calc((var(--ahead) - 27vw) * .3 - 9px); }
+}
+@media (max-width: 620px) { /* the wall becomes a list */
+  .races .ask { gap: 14px 12px; }
+  .races h1 { font-size: 24px; }
+  .races .seasons a { padding: 7px 13px; font-size: 15px; }
+  .races .ways { margin-left: 0; }
+  .circuits { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .race-card { grid-template: auto auto auto / 62px minmax(0, 1fr) auto; column-gap: 14px; align-content: center; height: auto; min-height: 86px; padding: 9px 12px; }
+  .race-card .outline { grid-area: 1 / 1 / 4; align-self: center; width: 62px; height: 62px; }
+  .race-card small, .race-card .note, .race-card > b { grid-column: 2; }
+  .race-card > b { grid-row: 2; font-size: 17px; }
+  .race-card .note { grid-row: 3; }
+  .race-card .results { grid-area: 1 / 3 / 4; flex-direction: column; justify-content: center; gap: 4px; margin: 0; }
+  .result { display: flex; justify-content: space-between; gap: 8px; }
+}
+@media (max-width: 900px) and (max-aspect-ratio: 5/4) { /* upright: names above the faces. The lettering goes above those, see stage-layout.js */
+  .stage .pair { width: 112vw; height: 46vh; top: calc(var(--floor) - 45vh); }
+  .pick .tag { top: auto; bottom: calc(100% - var(--floor) + 47vh); }
+  .pick .tag.left { left: 5vw; }
+  .pick .tag.right { right: 5vw; }
+  .pick .tag span { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage .car .gleam { display: none; }
+}

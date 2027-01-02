@@ -5,7 +5,8 @@ calendar. It now hangs off Jolpica's circuitId, which is stable across seasons,
 so a race at Monaco gets Monaco's tuning whatever its round number or event
 name ("Spanish Grand Prix" was Barcelona in 2025 and Madrid in 2026).
 
-Circuits not listed here (a new venue) get the defaults and no outline.
+Circuits not listed here (a new venue) get the defaults and no outline. Add them
+to PLACES in utils/circuit_outlines.py too, so the site knows what to call them.
 """
 from __future__ import annotations
 
@@ -59,6 +60,9 @@ CIRCUITS: dict[str, Circuit] = {
     # New for 2026: no tuning history yet, so defaults.
     "madring": Circuit("es-2026"),
     "sepang": Circuit("my-1999"),
+    # Back for 2027.
+    "portimao": Circuit("pt-2008"),
+    "istanbul": Circuit("tr-2005"),
 }
 
 
@@ -77,11 +81,8 @@ def season_rounds(season: int) -> list[int]:
 
 
 def find_round(season: int, circuit_id: str) -> Optional[int]:
-    """The round a circuit hosted in `season`, or None (not on that calendar / calendar unavailable)."""
-    try:
-        cal = sessions.race_calendar(season)
-    except Exception:
-        return None
+    """The round a circuit hosted in `season`, or None if there was no race there. Raises if the calendar can't be had."""
+    cal = sessions.race_calendar(season)
     if cal.empty:
         return None
     hits = cal[cal["circuitId"] == circuit_id]
@@ -114,6 +115,5 @@ def config_for(season: int, round_number: int) -> RaceConfig:
         model_type=c.model_type,
         historical_year=season - 1,
         historical_round=find_round(season - 1, circuit_id),
-        outline_id=c.outline,
         race_date=_iso(row.get("raceDate")),
     )
