@@ -64,7 +64,13 @@ test.each([
   expect(answer.headers.get('Cache-Control')).toContain('max-age=120');
 });
 
-test('with both down it says so, so that the last good answer is used', async () => {
+test('Cloudflare is asked to keep what they say for half an hour, but never an error', async () => {
+  const fetch = sites({ bbc: FEED, guardian: GUARDIAN });
+  await ask('/api/news', { GUARDIAN_KEY: 'k' });
+  expect(fetch.mock.calls.map(([, { cf }]) => cf.cacheTtlByStatus)).toEqual(Array(2).fill({ '200-299': 1800, '300-599': -1 }));
+});
+
+test('with both down it says so', async () => {
   sites({});
   const answer = await ask();
   expect(answer.status).toBe(502);

@@ -1,7 +1,7 @@
 # F1 Analytics: your team's garage
 
 [![CI](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml)
-· Live site: **https://vatsalp2008.github.io/f1-analytics-dashboard/**
+· Live site: **https://f1-analytics.vatsalp2008.workers.dev**
 
 Pick your Formula 1 team and your driver, and the site turns into their garage: every race of 2025 and 2026 in 3D,
 podiums to call against a machine-learning model, a season to rewrite race by race, a puzzle a day, the news and the
