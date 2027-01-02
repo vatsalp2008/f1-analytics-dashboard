@@ -130,7 +130,6 @@ def backtest_year(
     rounds: Optional[Iterable[int]] = None,
     quiet: bool = True,
     model_override: Optional[str] = None,
-    predictions: Optional[dict] = None,
 ) -> pd.DataFrame:
     """Backtest all completed rounds of `year`.
 
@@ -143,9 +142,6 @@ def backtest_year(
     `model_override` (None | "gbm" | "xgboost") forces every race to use the
     same model regardless of its `RaceConfig.model_type`. Used by the
     --sweep-models CLI flag to compare model choices head-to-head.
-
-    `predictions`, if given, is filled with {round: predicted DataFrame} so a
-    caller (the site exporter) can reuse the predictions without re-running.
 
     Each race is also scored against a "finish where you started" baseline
     (the qualifying order), so the model can be compared with the obvious guess.
@@ -210,8 +206,6 @@ def backtest_year(
             "actual": actual,
         })
         rows.append(metrics)
-        if predictions is not None:
-            predictions[r] = predicted_df
         print(
             f"  ρ={metrics['spearman_rho']:+.2f} (grid {baseline['spearman_rho']:+.2f})  "
             f"top3={int(metrics['top3_hit_rate'])}/3 (grid {int(baseline['top3_hit_rate'])}/3)  "

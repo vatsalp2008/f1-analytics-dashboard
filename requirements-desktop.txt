@@ -1,4 +1,0 @@
-# Legacy desktop replay GUI (desktop/main.py). Not needed for the website.
--r requirements.txt
-arcade
-pyglet

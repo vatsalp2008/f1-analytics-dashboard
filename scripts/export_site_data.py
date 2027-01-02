@@ -15,8 +15,7 @@ Writes, under frontend/public/data/:
   {season}/standings.json           both championship tables after the latest round
   {season}/races/R{nn}.json         race page: grid, model order, result (or entrants), laps, qualifying stats,
                                     sprint result
-  {season}/predictions/R{nn}.json   same shape as GET /api/predictions/{season}/{round}
-  {season}/events.json              same shape as GET /api/events/{season}
+  {season}/events.json              the races' names and places, for runs when FastF1's list can't be had
 and backtest_results/{season}_vs_grid.json (full scores incl. baseline and orders).
 
 Usage:
@@ -38,8 +37,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import pandas as pd  # noqa: E402
 
-from backend.f1_service import get_events  # noqa: E402
-from backend.predictions_service import build_prediction_payload  # noqa: E402
 from utils import openf1, season_extras, sessions  # noqa: E402
 from utils.backtest import SCALAR_COLUMNS, aggregate, backtest_year, fetch_actual_result, score  # noqa: E402
 from utils.circuit_outlines import ATTRIBUTION, PLACES, circuit_card  # noqa: E402
@@ -296,8 +293,7 @@ def export_completed(season: int, rounds: list[int], with_laps: bool, out: Path,
         else:
             fresh.append(r)
     if fresh:
-        predictions: dict[int, pd.DataFrame] = {}
-        df = backtest_year(season, rounds=fresh, quiet=True, predictions=predictions)
+        df = backtest_year(season, rounds=fresh, quiet=True)
         for row in df.to_dict(orient="records"):
             rnd = int(row["round"])
             config = config_for(season, rnd)
@@ -306,8 +302,6 @@ def export_completed(season: int, rounds: list[int], with_laps: bool, out: Path,
             race = completed_race(season, config, events.get(rnd, {}), row["model"], row["predicted_order"],
                                   row["grid_order"], _metrics(row, base), with_laps, out)
             _write(race_file(out, rnd), race)
-            _write(out / "predictions" / f"R{rnd:02d}.json",
-                   build_prediction_payload(season, config, predictions[rnd], model=row["model"]))
             rows.append(row)
     return rows
 
@@ -379,7 +373,6 @@ def export_upcoming(season: int, rnd: int, out: Path, events: dict, patient: boo
             "result": [], "entrants": entrants(df, quali, {**_known_colours(out), **_quali_info(season, rnd)}),
             "forecast": forecast}
     _write(race_file(out, rnd), race)
-    _write(out / "predictions" / f"R{rnd:02d}.json", build_prediction_payload(season, config, df))
     return True
 
 
@@ -562,7 +555,7 @@ def has_result(season: int, rnd: int) -> bool:
 def export(season: int, rounds: list[int] | None, with_laps: bool, root: Path) -> None:
     _enable_fastf1_cache()
     out = root / str(season)
-    events = events_by_round(season, get_events(season))
+    events = events_by_round(season, sessions.events(season))
     _write(out / "events.json", list(events.values()))
     starts = race_starts(season)
     candidates = rounds or [r for r in season_rounds(season) if r in starts and starts[r] <= now() + timedelta(days=3)]

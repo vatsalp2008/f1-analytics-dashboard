@@ -88,7 +88,7 @@ def weekend(monkeypatch, tmp_path):
     monkeypatch.setattr(site, "fetch_race_day_weather", lambda *where: {"rain_probability": 0.4, "temperature": 21.0, "source": w.forecast})
     monkeypatch.setattr(site, "save_backtest", lambda season, rows: None)
     monkeypatch.setattr(backtest.time, "sleep", lambda s: None)
-    monkeypatch.setattr(job, "get_events", lambda year: [  # FastF1 still has a race that was cancelled, and numbers the others after it
+    monkeypatch.setattr(sessions, "events", lambda year: [  # FastF1 still has a race that was cancelled, and numbers the others after it
         {"round": 1, "location": "Nowhere", "country_code": "NO", "date": "2030-02-24"}, {"round": 2, "location": "Testville", "country_code": "TS", "date": RACE.date().isoformat()}])
 
     def export_race(season, rnd, root, force, details_only):

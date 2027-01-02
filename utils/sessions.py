@@ -10,12 +10,32 @@ import pandas as pd
 from . import jolpica
 
 LISTS = {"R": ("results", "Results"), "Q": ("qualifying", "QualifyingResults"), "Sprint": ("sprint", "SprintResults")}
+# By FastF1's name for the event, because it writes the countries in more than one way (ISO 3166-1 alpha-2)
+COUNTRY_CODES = {
+    "Bahrain Grand Prix": "BH", "Saudi Arabian Grand Prix": "SA", "Australian Grand Prix": "AU",
+    "Japanese Grand Prix": "JP", "Chinese Grand Prix": "CN", "Miami Grand Prix": "US",
+    "Emilia Romagna Grand Prix": "IT", "Monaco Grand Prix": "MC", "Canadian Grand Prix": "CA",
+    "Spanish Grand Prix": "ES", "Austrian Grand Prix": "AT", "British Grand Prix": "GB", "Hungarian Grand Prix": "HU",
+    "Belgian Grand Prix": "BE", "Dutch Grand Prix": "NL", "Italian Grand Prix": "IT", "Azerbaijan Grand Prix": "AZ",
+    "Singapore Grand Prix": "SG", "United States Grand Prix": "US", "Mexico City Grand Prix": "MX",
+    "São Paulo Grand Prix": "BR", "Las Vegas Grand Prix": "US", "Qatar Grand Prix": "QA",
+    "Abu Dhabi Grand Prix": "AE",
+}
 
 
 @lru_cache(maxsize=None)
 def schedule(year: int):
     """FastF1's season calendar, for the names and places of the events (one request per year per process)."""
     return fastf1.get_event_schedule(year, include_testing=False)
+
+
+def events(year: int) -> list[dict]:
+    """FastF1's races of a season and where they are: round, name, location, country_code, date (local) and has_sprint."""
+    return [{
+        "round": int(e["RoundNumber"]), "name": e["EventName"], "location": e["Location"], "country_code": COUNTRY_CODES.get(e["EventName"], ""),
+        "date": e["EventDate"].strftime("%Y-%m-%d") if pd.notna(e["EventDate"]) else None,
+        "has_sprint": e["EventFormat"] in ("sprint", "sprint_qualifying", "sprint_shootout"),
+    } for _, e in schedule(year).iterrows()]
 
 
 def race_calendar(year: int) -> pd.DataFrame:
