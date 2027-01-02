@@ -61,9 +61,9 @@ live after qualifying, and the car positions of all 47 races, packed small enoug
 - **The backtest** (`utils/backtest.py`): each race is predicted using only what was known before the
   start, then scored against the real result **and** against the obvious baseline: "everyone finishes where
   they started".
-- **Live predictions** ([`race-weekend.yml`](.github/workflows/race-weekend.yml)): during the season a scheduled
-  workflow publishes the model's call after qualifying, with the live forecast, and scores that exact
-  published call once the result is out.
+- **It keeps itself up to date** ([`race-weekend.yml`](.github/workflows/race-weekend.yml)): during the season the
+  model's call is published after qualifying, with the real forecast, and that exact call is scored once the result is
+  out. The race's replay, qualifying stats and points follow by themselves. See [During the season](#during-the-season).
 - **Replay data for every race** (`scripts/export_replay.py`): where all 20 or 22 cars were, twice a second, for
   all 47 Grands Prix of 2025 and 2026, with lap times, tyres, pit stops, safety cars and on-track passes. About
   0.2 MB per race as static files, so watching one needs no server and no F1 TV login. See
@@ -94,26 +94,29 @@ of the predicted grid instead of being left out, and backtests use a neutral dry
 ## How the data flows
 
 ```
-FastF1 (results, via Jolpica)  ─┐
-OpenF1 (lap times, team colours) ┼─> utils/predictor.py ─> utils/backtest.py ─> scripts/export_site_data.py
-Open-Meteo (live forecasts)    ─┘                                               └─> frontend/public/data/{season}/*.json
+Jolpica (results, qualifying, points) ─┐
+OpenF1 (lap times, team colours)       ┼─> utils/predictor.py ─> utils/backtest.py ─> scripts/export_site_data.py
+Open-Meteo (live forecasts)            ─┘                                             └─> frontend/public/data/{season}/*.json
 
 OpenF1 (car positions, laps, tyres, flags) ─> utils/positions.py ─> utils/replay.py ─> scripts/export_replay.py
-                                                                     └─> frontend/public/data/replay/
+                                                                                       └─> frontend/public/data/replay/
 
 frontend/public/data ─> static React site <─ /api/news <─ frontend/worker (BBC Sport's feed, and the Guardian's with a key)
+
+scripts/race_weekend.py runs both exporters by itself, from Friday to Monday all season
 ```
 
 **Why OpenF1?** Since 15 October 2026, F1's live-timing archive (`livetiming.formula1.com/static`) answers
 401 unless the request carries an F1 TV subscription token, so FastF1 can no longer download lap timing or
-car telemetry on an empty cache ([Fast-F1#978](https://github.com/theOehrly/Fast-F1/issues/978)). Race
-results still load through FastF1's Jolpica (Ergast) backend; previous-year lap times (the model's training
-target) and lap-by-lap positions now come from OpenF1's free historical API (`utils/openf1.py`). Numbers
-produced before the lockdown (`backtest_results/2025*.json` other than `2025_vs_grid.json`) used F1's own
-timing data and can't be reproduced exactly any more.
+car telemetry on an empty cache ([Fast-F1#978](https://github.com/theOehrly/Fast-F1/issues/978)). Previous-year
+lap times (the model's training target) and lap-by-lap positions come from OpenF1's free historical API instead
+(`utils/openf1.py`), and FastF1 is only asked for the names and places of the races. Numbers produced before the
+lockdown (`backtest_results/2025*.json` other than `2025_vs_grid.json`) used F1's own timing data and can't be
+reproduced exactly any more.
 
-FastF1 also caps itself at 500 uncached requests per hour; every refused timing request counts, so
-`utils/sessions.py` loads each schedule and session once per process.
+**Why not FastF1 for the results?** It has them from [Jolpica](https://api.jolpi.ca/ergast/), which allows four requests
+a second and 500 an hour, and asks for every session by itself. Late in a season that's too many, and FastF1 then says
+that a session has no result. `utils/jolpica.py` reads a whole season from a few pages and waits its turn.
 
 ## Race replays
 
@@ -177,6 +180,7 @@ f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> fron
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
 f1env/bin/python scripts/export_site_data.py --season 2026
 f1env/bin/python scripts/export_site_data.py --season 2026 --extras   # only qualifying stats, sprints, standings, calendar
+f1env/bin/python scripts/race_weekend.py                     # what the race-weekend job runs: whatever is new this year
 
 npm run dev --prefix frontend             # the site, on http://localhost:5173
 ```
@@ -186,71 +190,114 @@ code. `npm run dev` in the main folder also starts the FastAPI server in `backen
 longer uses.
 
 Other entry points: `f1env/bin/python scripts/predict_race.py --season 2026 --round 6` (one race, live
-forecast), `f1env/bin/python scripts/run_backtest.py 2026` (backtest table in the terminal) and
-`f1env/bin/python scripts/export_site_data.py --live` (what the race-weekend workflow runs).
+forecast) and `f1env/bin/python scripts/run_backtest.py 2026` (backtest table in the terminal).
 
 The legacy desktop replay GUI needs two more packages: `pip install -r requirements-desktop.txt`.
 
 ### Tests and checks
 
 ```bash
-f1env/bin/python -m pytest -q             # scoring, season metrics, exporters, replay repair, and the published data:
-                                          # every race replays, results add up to the official standings
+f1env/bin/python -m pytest -q             # scoring, season metrics, exporters, a race weekend with sources that are late
+                                          # or down, replay repair, and the published data: every race replays, results
+                                          # add up to the official standings
 npm test --prefix frontend                # replays against Python's values, best moments, the title calculator against
                                           # both official tables, the daily puzzles, text contrast in all 11 team
                                           # themes, news, scoring
 npm run lint --prefix frontend
-npm run test:e2e --prefix frontend        # Playwright: builds the Pages version, then picks a team, opens a race at a
-                                          # moment, calls a podium, rewrites a season, solves the puzzles... (desktop,
-                                          # phone, reduced motion); locally uses your Google Chrome
+npm run test:e2e --prefix frontend        # Playwright: builds the site, then picks a team, opens a race at a moment,
+                                          # calls a podium, rewrites a season, solves the puzzles... (desktop, phone,
+                                          # reduced motion); locally uses your Google Chrome. With SITE_URL=https://...
+                                          # in front it tests a site that's already online
 ```
 
 ### Continuous integration and deployment
 
-Every pull request and every push to `main` runs [`ci.yml`](.github/workflows/ci.yml): pytest on Python 3.14,
-lint and unit tests, and the browser tests against the production build, with desktop, phone and reduced motion
-side by side. When all of it passes on `main`, [`deploy.yml`](.github/workflows/deploy.yml) publishes `frontend/dist` to GitHub Pages
-(one-time setup: repo **Settings → Pages → Source: GitHub Actions**).
+Every pull request and every push to `main` runs [`ci.yml`](.github/workflows/ci.yml): pytest on Python 3.14, lint and
+unit tests, and the browser tests against the production build, with desktop, phone and reduced motion side by side.
+When all of it passes on `main`, [`deploy.yml`](.github/workflows/deploy.yml) puts the site on
+[Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/), with the settings in
+`frontend/wrangler.jsonc`. Files are served as they are, which is free without a limit. Only the news (`/api/news`) and
+addresses that don't exist reach the small worker in `frontend/worker/`. It keeps the news for half an hour, so the BBC
+and the Guardian are rarely asked.
 
-GitHub Pages can't run the news worker, so there the news panel links to BBC Sport. `frontend/wrangler.jsonc` has the
-settings for Cloudflare, which can: it serves the same files, runs `worker/index.js` for `/api`, and keeps each answer
-for half an hour, so the news sites are rarely asked. Guardian stories need a free developer key, set as the secret
-`GUARDIAN_KEY`; without it the panel shows the BBC's only.
+A pull request gets a **preview** too: the same site at an address of its own, `pr-12-f1-analytics.NAME.workers.dev` for
+number 12. Anyone with the link can open it, and search engines are told to leave it alone.
 
-From March to December, [`race-weekend.yml`](.github/workflows/race-weekend.yml) runs every four hours from
-Friday to Monday. It only touches rounds whose state changed: once qualifying is published it commits the
-model's call, and once the race classification is out it scores that call, then redeploys. A prediction is
-never published after lights out. FastF1 caches API responses for 12 hours, so a call can appear up to about
-half a day after qualifying ends, still well before the race. Trigger it by hand from the Actions tab
-(`workflow_dispatch`) to test it.
+Publishing needs these secrets (on GitHub: **Settings → Secrets and variables → Actions**). Without the first two,
+pull requests are tested but get no preview.
+
+| Secret | What it is |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | The account's ID, from **Account Details** on Cloudflare's *Workers & Pages* page. The account also needs a subdomain there, the `NAME` in the address |
+| `CLOUDFLARE_API_TOKEN` | An API token that may *Edit Cloudflare Workers* |
+| `GUARDIAN_KEY` | Optional: a free, non-commercial [developer key](https://open-platform.theguardian.com/access/) for stories about the chosen team. Without it the news is the BBC's only |
+
+A domain of your own can be added at any time in Cloudflare's dashboard: the worker's **Settings → Domains & Routes →
+Add → Custom Domain**.
+
+The site's first address, on GitHub Pages, is a signpost now. [`old-address.yml`](.github/workflows/old-address.yml)
+puts it there: it sends every old link to the same page at the new address, and is run by hand from the Actions tab if
+that address ever changes.
+
+### During the season
+
+From March to December, [`race-weekend.yml`](.github/workflows/race-weekend.yml) runs
+[`scripts/race_weekend.py`](scripts/race_weekend.py) every four hours from Friday to Monday. Each run does what has
+become possible since the last one, commits it and puts it online:
+
+- **After qualifying**, the model's call for the race. It's made once and then stands, so it waits for everything it's
+  based on (who else is in the race, last year's laps, the forecast) for as long as there will be another run before the
+  start, and it's never made after lights out. The qualifying stats come with it, and the sprint if there was one
+- **After the race**, the result and how the call did, then the championship tables and the replay. A replay is only
+  published if it passes the tests in `tests/test_site_data.py`
+- **For two weeks**, the result is compared with the official one. If a penalty or a disqualification has changed it, the
+  scores, the points and the replay are made again
+
+Whatever fails is left for the next run: results come out hours after a race, and OpenF1 is closed to free users while
+cars are on track, past sessions included. On Monday evening the last run makes the weekend's replay once more, because
+OpenF1 fills in some values hours later. Then it lists what is still missing and runs the data and unit tests on
+everything new. If something isn't right it fails, and GitHub sends an email. So no news is good news.
+
+In January and February it runs on Mondays to keep the calendar right. That also keeps it alive: GitHub pauses scheduled
+workflows in a repository where nothing has happened for 60 days. To run it by hand, use the Actions tab.
+
+### When a new season starts
+
+Most of it goes by itself. These don't, and are best done before the first race:
+
+- **Drivers and teams**: `frontend/src/teams.js` has each team's two drivers and colours, and the year they're from
+  (`GRID_SEASON`)
+- **Photos**: `scripts/fetch_driver_photos.py` and `scripts/fetch_team_photos.py`. Cutting them out needs a Mac
+- **New circuits**: add them to `CIRCUITS` in `utils/circuits.py` and to `PLACES` in `utils/circuit_outlines.py`
 
 ## Project structure
 
 ```
-utils/              predictor, backtest, circuits (per-circuit tuning, configs for any season), sessions
-                    (FastF1/Jolpica), openf1, circuit outlines, weather, season metrics
+utils/              predictor, backtest, circuits (per-circuit tuning, configs for any season), jolpica and openf1 (the
+                    sources), sessions (results as tables), circuit outlines, weather, season metrics
                     positions (repairs the car position feed), replay (packs it, and tells the race's story),
                     season extras (qualifying, sprints, standings)
-scripts/            export_site_data.py, export_replay.py, predict_race.py, run_backtest.py,
-                    fetch_driver_photos.py, fetch_team_photos.py, cutout.swift
+scripts/            export_site_data.py, export_replay.py, race_weekend.py (runs both by itself), predict_race.py,
+                    run_backtest.py, fetch_driver_photos.py, fetch_team_photos.py, cutout.swift
 backend/            the earlier site's FastAPI server. The exporter still uses its calendar and prediction code
 frontend/src/       garage/ (choosing a team, a driver or a race, and the backdrop), dashboard/ (a file per panel),
                     watch/ (a race's own page), replay/ (reads and draws races), predict/ (calling a race, and you
                     against the model), play/ (title calculator, daily challenge), pages/ (credits), teams.js (names,
                     colours, drivers), styles/
-frontend/worker/    the news, for the one address that isn't a file
+frontend/worker/    the news, for the one address that isn't a file (on Cloudflare: frontend/wrangler.jsonc)
 frontend/public/    data/seasons.json, data/calendar.json, data/circuits.json, data/{2025,2026}/*.json, data/replay/
                     (all exported), img/ (photos + credits.json), fonts/
 backtest_results/   saved backtest runs
 tests/              pytest suite
 frontend/e2e/       Playwright smoke tests
-.github/workflows/  CI, GitHub Pages deploy, race-weekend predictions
+.github/            CI, deployment and previews, the race-weekend job, the signpost at the old address
 desktop/            legacy Arcade replay GUI
 ```
 
 ## Credits
 
-- Race results: [FastF1](https://github.com/theOehrly/Fast-F1) via the [Jolpica F1 API](https://api.jolpi.ca/ergast/)
+- Results, qualifying and points: the [Jolpica F1 API](https://api.jolpi.ca/ergast/)
+- Names and places of the races: [FastF1](https://github.com/theOehrly/Fast-F1)
 - Lap data, car positions, qualifying sectors, calendar and team colours: [OpenF1](https://openf1.org), CC BY-NC-SA 4.0
 - Circuit outlines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT)
 - Photos: Wikimedia Commons, CC BY / CC BY-SA. The site's credits page (`/credits`) names every author and licence,
