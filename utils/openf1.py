@@ -3,13 +3,16 @@
 Why this exists: since 15 Oct 2026 F1's live-timing archive
 (livetiming.formula1.com/static) answers 401 unless the request carries an
 F1 TV subscription token, so FastF1 can no longer download lap timing on an
-empty cache (see theOehrly/Fast-F1#978). Race *results* still load through
-FastF1's Ergast/Jolpica backend; lap times and per-lap positions come from
-OpenF1's free historical API instead.
+empty cache (see theOehrly/Fast-F1#978). Lap times and per-lap positions come
+from OpenF1's free historical API instead; results come from Jolpica.
 
-Responses are cached in data/cache/openf1.sqlite (historical data never
-changes), so each session is downloaded once. Car positions are the exception:
-a race is ~65 MB of JSON, so `get_uncached` reads them without saving them.
+Responses are cached in data/cache/openf1.sqlite, so each session is downloaded
+once. Those about the last two weeks are kept for an hour only: OpenF1 fills in
+some values hours later. Car positions are never kept: a race is ~65 MB of
+JSON, so `get_uncached` reads them without saving them.
+
+Free access stops from half an hour before every session until half an hour
+after it, for past sessions as well: everything is answered with a 401.
 
 OpenF1's data is licensed CC BY-NC-SA 4.0 (non-commercial, credit required).
 """
@@ -31,8 +34,11 @@ from . import sessions
 BASE = "https://api.openf1.org/v1"
 CACHE_PATH = Path(__file__).resolve().parents[1] / "data" / "cache" / "openf1"
 MIN_INTERVAL = 2.0  # seconds between network requests: the free tier allows 30 a minute (and 3 a second)
+AGENT = {"User-Agent": "motorsport-stats/1.0"}
+SETTLES = timedelta(days=14)  # what there is of a session can still grow this long after it
 
 _session: requests_cache.CachedSession | None = None
+_unsettled: set[int] = set()  # keys of the sessions this recent, and of those to come
 _turn = threading.Lock()
 _next_call = 0.0
 
@@ -54,17 +60,26 @@ def _http() -> requests_cache.CachedSession:
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         _session = requests_cache.CachedSession(str(CACHE_PATH), backend="sqlite", expire_after=-1,
                                                 allowable_codes=(200,))
-        _session.headers["User-Agent"] = "motorsport-stats/1.0"
+        _session.headers.update(AGENT)
     return _session
 
 
-def _request(http: requests.Session, endpoint: str, params: dict, timeout: int) -> list[dict]:
+def is_open() -> bool:
+    """Whether OpenF1 answers at the moment. One quick try, because there's nothing to wait for while cars are on track."""
+    _wait_turn()
+    try:
+        return requests.get(f"{BASE}/sessions", params={"session_key": "latest"}, headers=AGENT, timeout=20).ok
+    except requests.RequestException:
+        return False
+
+
+def _request(http: requests.Session, endpoint: str, params: dict, timeout: int, **kwargs) -> list[dict]:
     """One throttled GET, retried on timeouts, 429 and 5xx. A 404 means "no rows"."""
     problem = ""
     for attempt in range(6):
         _wait_turn()
         try:
-            resp = http.get(f"{BASE}/{endpoint}", params=params, timeout=timeout)
+            resp = http.get(f"{BASE}/{endpoint}", params=params, timeout=timeout, **kwargs)
         except (requests.ConnectionError, requests.Timeout) as exc:
             problem = type(exc).__name__
             time.sleep(2 ** attempt)
@@ -84,9 +99,13 @@ def get(endpoint: str, **params) -> list[dict]:
     """GET /v1/{endpoint}, answered from the local cache when possible."""
     http = _http()
     cached = http.get(f"{BASE}/{endpoint}", params=params, only_if_cached=True)
-    if cached.status_code == 200:
-        return cached.json()
-    return _request(http, endpoint, params, timeout=30)
+    settled = params.get("year", 0) < date.today().year and params.get("session_key") not in _unsettled
+    rows = cached.json() if cached.status_code == 200 else _request(
+        http, endpoint, params, timeout=30, expire_after=-1 if settled else timedelta(hours=1))
+    if endpoint == "sessions":
+        since = (date.today() - SETTLES).isoformat()
+        _unsettled.update(s["session_key"] for s in rows if str(s.get("date_start")) > since)
+    return rows
 
 
 def get_uncached(endpoint: str, params: dict) -> list[dict]:
@@ -95,7 +114,7 @@ def get_uncached(endpoint: str, params: dict) -> list[dict]:
     Takes a dict because OpenF1 filters are part of the name, e.g. {"date>": "2026-07-05T14:00:00"}.
     """
     with requests.Session() as http:
-        http.headers["User-Agent"] = "motorsport-stats/1.0"
+        http.headers.update(AGENT)
         return _request(http, endpoint, params, timeout=90)
 
 
@@ -154,8 +173,8 @@ def driver_info(session_key: int) -> dict[str, dict]:
         if not code:
             continue
         colour = str(d.get("team_colour") or "").strip().lstrip("#")
-        out[code] = {"color": f"#{colour}" if len(colour) == 6 else None,
-                     "team": d.get("team_name"), "name": d.get("full_name")}
+        name = " ".join(w.capitalize() if w.isupper() else w for w in str(d.get("full_name") or "").split())  # it says "Max VERSTAPPEN"
+        out[code] = {"color": f"#{colour}" if len(colour) == 6 else None, "team": d.get("team_name"), "name": name or None}
     return out
 
 

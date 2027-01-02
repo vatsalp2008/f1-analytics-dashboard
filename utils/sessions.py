@@ -1,42 +1,40 @@
-"""Load each FastF1 schedule and session result at most once per process.
-
-FastF1 enforces a hard client-side limit of 500 uncached requests per hour.
-Since F1's timing archive started answering 401 (see utils/openf1.py), every
-session load and every schedule lookup makes requests that fail, are never
-cached, and still count against that limit. A backtest reloads earlier races
-for every round, so without memoisation it hits the limit around round 12.
-"""
+"""The calendar and the results of a season, as tables."""
 from __future__ import annotations
 
+from datetime import time
 from functools import lru_cache
 
 import fastf1
 import pandas as pd
 
-# Results are all the model needs; skip laps, car telemetry, weather and messages.
-RESULTS_ONLY = dict(laps=False, telemetry=False, weather=False, messages=False)
+from . import jolpica
 
-_RESULTS: dict[tuple, tuple] = {}
+LISTS = {"R": ("results", "Results"), "Q": ("qualifying", "QualifyingResults"), "Sprint": ("sprint", "SprintResults")}
 
 
 @lru_cache(maxsize=None)
 def schedule(year: int):
-    """The season calendar (one request per year per process)."""
+    """FastF1's season calendar, for the names and places of the events (one request per year per process)."""
     return fastf1.get_event_schedule(year, include_testing=False)
 
 
-@lru_cache(maxsize=None)
 def race_calendar(year: int) -> pd.DataFrame:
-    """Jolpica (Ergast) calendar: round, raceName, circuitId, lat, long, locality, raceDate, sprintDate.
+    """Jolpica's calendar: round, raceName, circuitId, lat, long, locality, raceDate, raceTime (UTC), sprintDate.
 
     circuitId is stable across seasons ("monaco", "catalunya", "madring"), which
     FastF1's Location strings are not ("Monaco" in 2025, "Monte Carlo" in 2026).
     Empty before a season's calendar is published.
     """
-    from fastf1.ergast import Ergast
-
-    df = Ergast().get_race_schedule(year)
-    return pd.DataFrame(df) if df is not None else pd.DataFrame()
+    rows = []
+    for race in jolpica.fetch(f"{year}/races", "RaceTable"):
+        place = race["Circuit"]["Location"]
+        rows.append({
+            "round": int(race["round"]), "raceName": race["raceName"], "circuitId": race["Circuit"]["circuitId"],
+            "lat": float(place["lat"]), "long": float(place["long"]), "locality": place["locality"],
+            "raceDate": pd.Timestamp(race["date"]), "raceTime": time.fromisoformat(race["time"]) if race.get("time") else None,
+            "sprintDate": pd.Timestamp(race["Sprint"]["date"]) if "Sprint" in race else pd.NaT,
+        })
+    return pd.DataFrame(rows)
 
 
 def event(year: int, round_or_name):
@@ -47,22 +45,31 @@ def event(year: int, round_or_name):
     return sched.get_event_by_name(round_or_name)
 
 
-def results(year: int, round_or_name, kind: str) -> tuple:
-    """(Event, results DataFrame) for one session, loaded once per process.
+def _lap_time(text: str | None):
+    seconds = jolpica.lap_seconds(text)
+    return pd.Timedelta(round(seconds * 1000), unit="ms") if seconds else pd.NaT
 
-    Raises ValueError if the session doesn't exist (e.g. a Sprint on a normal
-    weekend). Failed loads aren't memoised, so they can be retried.
+
+def results(year: int, rnd: int, kind: str) -> pd.DataFrame:
+    """One session's results ("R", "Q" or "Sprint") under FastF1's column names, in the order of the classification.
+
+    Raises ValueError if there are none: not yet, or never, like the sprint of a normal weekend.
     """
-    key = (year, round_or_name, kind)
-    if key not in _RESULTS:
-        ev = event(year, round_or_name)
-        session = ev.get_session(kind)
-        session.load(**RESULTS_ONLY)
-        res = session.results
-        if res is None or len(res) == 0:
-            raise ValueError(f"No results for {year} {round_or_name} {kind}")
-        _RESULTS[key] = (ev, res.copy())
-    return _RESULTS[key]
+    path, rows = LISTS[kind]
+    race = next((r for r in jolpica.fetch(f"{year}/{path}", "RaceTable", rows) if int(r["round"]) == rnd), None)
+    if not race or not race[rows]:
+        raise ValueError(f"No {path} for {year} round {rnd}")
+    table = []
+    for row in race[rows]:
+        driver = row["Driver"]
+        line = {"Abbreviation": driver.get("code"), "DriverNumber": row.get("number"), "FullName": f"{driver['givenName']} {driver['familyName']}",
+                "TeamName": row["Constructor"]["name"], "Position": int(row["position"])}
+        if kind == "Q":
+            line |= {part: _lap_time(row.get(part)) for part in ("Q1", "Q2", "Q3")}
+        else:
+            line |= {"GridPosition": int(row["grid"]), "ClassifiedPosition": row["positionText"], "Status": row["status"], "Points": float(row["points"])}
+        table.append(line)
+    return pd.DataFrame(table)
 
 
 def race_day(year: int, round_or_name) -> str:

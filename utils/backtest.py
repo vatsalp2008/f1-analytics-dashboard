@@ -40,8 +40,7 @@ def fetch_actual_result(year: int, round_number: int) -> dict[str, int]:
     Raises if the session isn't available.
     """
     _enable_fastf1_cache()
-    _, race = sessions.results(year, round_number, "R")
-    return finishing_positions(race)[0]
+    return finishing_positions(sessions.results(year, round_number, "R"))[0]
 
 
 def score(predicted_df: pd.DataFrame, actual: dict[str, int]) -> dict[str, float]:
@@ -171,8 +170,7 @@ def backtest_year(
 
         active_model = model_override or config.model_type
         print(f"[backtest] R{r:>2} {config.fastf1_name} — running prediction (model={active_model})...")
-        # Upstream APIs throttle bursts (Jolpica allows ~4 requests/s), which
-        # occasionally makes a session load fail; retry before giving up.
+        # A source can be down for a moment; retry before giving up.
         predicted_df, err, log = None, "", ""
         for attempt, pause in enumerate((0, 5, 20)):
             if pause:

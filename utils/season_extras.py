@@ -7,52 +7,14 @@ Jolpica does.
 """
 from __future__ import annotations
 
-import time
 from collections import defaultdict
 
-import requests
-
-from . import openf1
+from . import jolpica, openf1
 from .circuit_outlines import BY_OPENF1_NAME
+from .jolpica import lap_seconds
 
-JOLPICA = "https://api.jolpi.ca/ergast/f1"
-PAGE = 100  # Jolpica's largest page
 PARTS = ("Q1", "Q2", "Q3")
 FINISH_CODES = {"R": "DNF", "D": "DSQ", "E": "EXCL", "W": "DNS", "F": "DNQ", "N": "NC"}  # as in the race files
-_pages: dict[str, list[dict]] = {}
-
-
-def jolpica(path: str, table: str, rows: str) -> list[dict]:
-    """Every entry of a Jolpica table, across pages, with each race's `rows` joined back together."""
-    if path in _pages:
-        return _pages[path]
-    merged: dict[str, dict] = {}
-    offset, total = 0, 1
-    while offset < total:
-        for attempt in range(5):
-            r = requests.get(f"{JOLPICA}/{path}.json", params={"limit": PAGE, "offset": offset}, timeout=30,
-                             headers={"User-Agent": "motorsport-stats/1.0"})
-            if r.status_code != 429:
-                break
-            time.sleep(5 * (attempt + 1))
-        r.raise_for_status()
-        data = r.json()["MRData"]
-        total = int(data["total"])
-        for entry in next(v for k, v in data[table].items() if isinstance(v, list)):
-            kept = merged.setdefault(entry["round"], {**entry, rows: []})
-            kept[rows] += entry.get(rows, [])
-        offset += PAGE
-        time.sleep(0.5)  # Jolpica allows four requests a second
-    _pages[path] = list(merged.values())
-    return _pages[path]
-
-
-def lap_seconds(text: str | None) -> float | None:
-    """"1:23.456" to 83.456."""
-    if not text:
-        return None
-    minutes, _, rest = text.rpartition(":")
-    return round(int(minutes or 0) * 60 + float(rest), 3)
 
 
 # ─── qualifying ───────────────────────────────────────────────────────────────
@@ -100,7 +62,7 @@ def qualifying_table(official: list[dict], laps: list[dict], codes: dict[int, st
 
 
 def qualifying_stats(season: int, rnd: int, session_key: int | None) -> dict[str, dict] | None:
-    races = {int(r["round"]): r for r in jolpica(f"{season}/qualifying", "RaceTable", "QualifyingResults")}
+    races = {int(r["round"]): r for r in jolpica.fetch(f"{season}/qualifying", "RaceTable", "QualifyingResults")}
     if rnd not in races:
         return None
     official = races[rnd]["QualifyingResults"]
@@ -127,13 +89,13 @@ def sprint_rows(results: list[dict]) -> list[dict]:
 
 
 def sprints(season: int) -> dict[int, list[dict]]:
-    return {int(r["round"]): sprint_rows(r["SprintResults"]) for r in jolpica(f"{season}/sprint", "RaceTable", "SprintResults")}
+    return {int(r["round"]): sprint_rows(r["SprintResults"]) for r in jolpica.fetch(f"{season}/sprint", "RaceTable", "SprintResults")}
 
 
 def standings(season: int) -> dict | None:
     """Both championship tables after the latest round, or None before the first race."""
-    drivers = jolpica(f"{season}/driverstandings", "StandingsTable", "DriverStandings")
-    teams = jolpica(f"{season}/constructorstandings", "StandingsTable", "ConstructorStandings")
+    drivers = jolpica.fetch(f"{season}/driverstandings", "StandingsTable", "DriverStandings")
+    teams = jolpica.fetch(f"{season}/constructorstandings", "StandingsTable", "ConstructorStandings")
     if not drivers or not teams:
         return None
     number = lambda text: float(text) if float(text) % 1 else int(float(text))  # noqa: E731

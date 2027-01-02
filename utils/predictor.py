@@ -12,7 +12,6 @@ from sklearn.metrics import mean_absolute_error
 from sklearn.model_selection import train_test_split
 
 from . import openf1, sessions
-from .sessions import RESULTS_ONLY  # noqa: F401  (re-exported for callers)
 from .weather import fetch_race_day_weather
 from .season_metrics import TRACK_SPECIALISTS, calculate_consistency_and_reliability
 
@@ -20,8 +19,7 @@ from .season_metrics import TRACK_SPECIALISTS, calculate_consistency_and_reliabi
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = PROJECT_ROOT / "data" / "cache" / "f1_cache"
 
-# The model only needs classified results; sessions.RESULTS_ONLY skips laps,
-# car telemetry (~100+ MB per race), weather and messages.
+# No car telemetry (~100+ MB per race), weather or messages.
 LAPS_ONLY = dict(laps=True, telemetry=False, weather=False, messages=False)
 
 POINTS = {1: 25, 2: 18, 3: 15, 4: 12, 5: 10, 6: 8, 7: 6, 8: 4, 9: 2, 10: 1}
@@ -86,11 +84,20 @@ def _enable_fastf1_cache():
 
 # ─── Data fetching ─────────────────────────────────────────────────────────────
 
+def sprint_positions(season: int, round_number: int) -> dict[str, int]:
+    """{driver: place} in a round's sprint; empty if there wasn't one."""
+    try:
+        sprint = sessions.results(season, round_number, "Sprint")
+    except ValueError:
+        return {}
+    return {d["Abbreviation"]: int(d["Position"]) for _, d in sprint.iterrows() if pd.notna(d["Abbreviation"])}
+
+
 def fetch_completed_races(up_to_round: int, season: int = 2025) -> dict:
     """Fetch the season's races from round 1 to (up_to_round - 1).
 
-    Results come from FastF1 (Ergast/Jolpica backend), loaded once per process
-    via utils.sessions to stay under FastF1's 500-requests-per-hour limit.
+    A race without a result was cancelled. Anything else that goes wrong is
+    raised: without the season behind it, the model's order would mean little.
     """
     if up_to_round <= 1:
         # Round 1: nothing to fetch
@@ -102,25 +109,15 @@ def fetch_completed_races(up_to_round: int, season: int = 2025) -> dict:
     not_classified = {}
 
     for race_num in range(1, up_to_round):
+        race_name = f"R{race_num:02d}"
         try:
-            event, race_results = sessions.results(season, race_num, "R")
-            race_name = f"R{race_num:02d} {event.EventName.replace(' Grand Prix', '')}"
-            season_results[race_name], not_classified[race_name] = finishing_positions(race_results)
-            print(f"  ✅ R{race_num}: {race_name}")
-
-            try:
-                _, sprint_results_df = sessions.results(season, race_num, "Sprint")
-                s_results = {}
-                for _, d in sprint_results_df.iterrows():
-                    if pd.notna(d.get("Abbreviation")) and pd.notna(d.get("Position")):
-                        s_results[d["Abbreviation"]] = int(d["Position"])
-                if s_results:
-                    sprint_results[f"{race_name}_Sprint"] = s_results
-                    print(f"     🏃 Sprint included")
-            except Exception:
-                pass
-        except Exception as exc:
-            print(f"  ⚠️ R{race_num}: {str(exc)[:60]}")
+            season_results[race_name], not_classified[race_name] = finishing_positions(sessions.results(season, race_num, "R"))
+        except ValueError as exc:
+            print(f"  ⚠️ {exc}")
+            continue
+        sprint = sprint_positions(season, race_num)
+        if sprint:
+            sprint_results[f"{race_name} sprint"] = sprint
 
     standings = {}
     for results in season_results.values():
@@ -140,9 +137,9 @@ def fetch_completed_races(up_to_round: int, season: int = 2025) -> dict:
 
 
 def fetch_qualifying(config: RaceConfig) -> Optional[pd.DataFrame]:
-    """Pull actual qualifying via FastF1. Returns None if unavailable."""
+    """The qualifying result. None if there isn't one yet."""
     try:
-        _, quali = sessions.results(config.season, config.round_number, "Q")
+        quali = sessions.results(config.season, config.round_number, "Q")
         rows = []
         for _, r in quali.iterrows():
             if pd.isna(r.get("Abbreviation")):
@@ -197,21 +194,6 @@ def missing_qualifiers(config: RaceConfig, rows: list[dict]) -> list[dict]:
     if extra:
         print(f"  ➕ No qualifying time, starting at the back: {', '.join(r['Driver'] for r in extra)}")
     return extra
-
-
-def fetch_sprint_for_round(config: RaceConfig) -> dict:
-    """Pull this round's sprint result if applicable."""
-    if not config.has_sprint:
-        return {}
-    try:
-        _, sprint = sessions.results(config.season, config.round_number, "Sprint")
-        results = {}
-        for _, d in sprint.iterrows():
-            if pd.notna(d.get("Abbreviation")) and pd.notna(d.get("Position")):
-                results[d["Abbreviation"]] = int(d["Position"])
-        return results
-    except Exception:
-        return {}
 
 
 def fetch_historical_lap_times(config: RaceConfig) -> Optional[pd.Series]:
@@ -319,9 +301,9 @@ def run_prediction(
 ):
     """Run the full pipeline for one race.
 
-    `weather_override` lets callers skip the live Open-Meteo fetch (useful for
-    backtests on past races, where the forecast window doesn't apply). Pass a
-    dict with the same keys `fetch_race_day_weather` returns:
+    `weather_override` lets callers skip the live Open-Meteo fetch (for a
+    backtest, as there's no forecast for a past race, or because they have it
+    already). Pass a dict with the same keys `fetch_race_day_weather` returns:
     {rain_probability, temperature, humidity, wind_speed}.
 
     `model_override` ("gbm" or "xgboost") forces the regression model
@@ -348,7 +330,7 @@ def run_prediction(
 
     if weather_override is not None:
         weather = weather_override
-        print(f"\n🌤️ Weather override (backtest): {weather['temperature']:.1f}°C, rain {weather['rain_probability']*100:.0f}%")
+        print(f"\n🌤️ Weather, as given: {weather['temperature']:.1f}°C, rain {weather['rain_probability']*100:.0f}%")
     else:
         print("\n🌤️ Fetching weather forecast...")
         weather = fetch_race_day_weather(lat=config.lat, lon=config.lon, race_date=config.race_date or None)
@@ -360,7 +342,7 @@ def run_prediction(
         print("⚠️ No qualifying available — cannot run prediction.")
         return None
 
-    sprint_pos = fetch_sprint_for_round(config)
+    sprint_pos = sprint_positions(config.season, config.round_number)
     if sprint_pos:
         print(f"  ✅ Sprint: {len(sprint_pos)} drivers")
 
