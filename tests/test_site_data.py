@@ -87,7 +87,7 @@ def test_cars_in_a_replay_drive_like_cars(season, rnd):
 
 
 @pytest.mark.parametrize("season, rnd", REPLAYS)
-def test_stops_happen_in_the_pit_lane(season, rnd):
+def test_stops_in_a_replay_happen_in_the_pit_lane(season, rnd):
     d = read("replay", str(season), f"R{rnd:02d}.json")
     pit, track = d["track"]["pitLane"], d["track"]
     ends = np.array([[pit[axis][k] for axis in "xy"] for k in (0, -1)])

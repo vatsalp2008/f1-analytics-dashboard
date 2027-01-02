@@ -13,8 +13,8 @@ Writes, under frontend/public/data/:
   circuits.json                     every circuit raced on or coming up: names, location, outline
   {season}/season.json              every calendar round, each driver's season so far, sprint results, model scores
   {season}/standings.json           both championship tables after the latest round
-  {season}/races/R{nn}.json         race page: grid, model order, result (or entrants), laps, circuit,
-                                    qualifying stats, sprint result
+  {season}/races/R{nn}.json         race page: grid, model order, result (or entrants), laps, qualifying stats,
+                                    sprint result
   {season}/predictions/R{nn}.json   same shape as GET /api/predictions/{season}/{round}
   {season}/events.json              same shape as GET /api/events/{season}
 and backtest_results/{season}_vs_grid.json (full scores incl. baseline and orders).
@@ -42,7 +42,7 @@ from backend.f1_service import get_events  # noqa: E402
 from backend.predictions_service import build_prediction_payload  # noqa: E402
 from utils import openf1, season_extras, sessions  # noqa: E402
 from utils.backtest import SCALAR_COLUMNS, aggregate, backtest_year, fetch_actual_result, score  # noqa: E402
-from utils.circuit_outlines import ATTRIBUTION, PLACES, circuit_card, outline_for  # noqa: E402
+from utils.circuit_outlines import ATTRIBUTION, PLACES, circuit_card  # noqa: E402
 from utils.circuits import CIRCUITS, config_for, season_rounds  # noqa: E402
 from utils.predictor import _enable_fastf1_cache, run_prediction  # noqa: E402
 from utils.replay import lap_chart  # noqa: E402
@@ -262,7 +262,6 @@ def _race_shell(season: int, config, event: dict) -> dict:
         "date": event.get("date") or config.race_date,
         "hasSprint": config.has_sprint,
         "circuitId": config.circuit_id,
-        "circuit": outline_for(config.outline_id),
     }
 
 

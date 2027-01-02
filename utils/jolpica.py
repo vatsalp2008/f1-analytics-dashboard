@@ -14,6 +14,7 @@ BASE = "https://api.jolpi.ca/ergast/f1"
 PAGE = 100  # the largest page there is
 PAUSE = 0.5  # seconds before every request
 KEPT = 600  # seconds an answer may be used again, as its own headers say
+LONGEST = 60  # seconds to wait for it at a time. If it wants more, whoever asked can better come back later
 
 _lists: dict[str, tuple[float, list[dict]]] = {}
 
@@ -24,15 +25,17 @@ def _page(path: str, offset: int) -> dict:
         time.sleep(PAUSE)
         try:
             r = requests.get(f"{BASE}/{path}.json", params={"limit": PAGE, "offset": offset}, timeout=30, headers={"User-Agent": "motorsport-stats/1.0"})
-            if wait is None or (r.status_code != 429 and r.status_code < 500):
+            if r.status_code != 429 and r.status_code < 500:
                 r.raise_for_status()
                 return r.json()["MRData"]
-            told = r.headers.get("Retry-After", "")
-            wait = max(wait, int(told) if told.isdigit() else 0)
+            problem, asks = f"{r.status_code} {r.reason}", r.headers.get("Retry-After", "")
         except (requests.ConnectionError, requests.Timeout, requests.JSONDecodeError) as exc:
-            if wait is None:  # never a ValueError, as JSON's own is: that would mean there's no result
-                raise requests.ConnectionError(f"Jolpica doesn't answer properly: {exc}") from exc
-        time.sleep(wait)
+            problem, asks = f"{type(exc).__name__}: {exc}", ""
+        asks = int(asks) if asks.isdigit() else 0
+        if wait is None or asks > LONGEST:
+            break
+        time.sleep(max(wait, asks))
+    raise requests.ConnectionError(f"Jolpica doesn't answer ({problem})")  # not a ValueError, as JSON's own is: that would mean there's no result
 
 
 def fetch(path: str, table: str, rows: str = "") -> list[dict]:

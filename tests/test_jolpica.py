@@ -64,6 +64,13 @@ def test_a_busy_jolpica_is_asked_again(server):
     assert jolpica.fetch("2026/races", "RaceTable") == [{"round": "1"}] and [w for w in waits if w != jolpica.PAUSE] == [5, 10]
 
 
+def test_one_that_wants_to_be_left_alone_for_long_is(server):
+    asked, waits = server(reply(429, wait=2700))
+    with pytest.raises(requests.RequestException):
+        jolpica.fetch("2026/results", "RaceTable", "Results")
+    assert len(asked) == 1 and sum(waits) < 1
+
+
 @pytest.mark.parametrize("trouble", [reply(429), reply(500), requests.ConnectionError(), garbled()])
 def test_one_that_stays_busy_is_an_error_and_not_an_empty_list(server, trouble):
     server(*[trouble] * 5)

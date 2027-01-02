@@ -33,7 +33,7 @@ def qualified(*codes):
 @pytest.fixture
 def weekend(monkeypatch, tmp_path):
     """One race on a sprint weekend. A test sets the clock and what each source has; `down` names those that fail."""
-    w = SimpleNamespace(now=RACE, known=True, circuit="somewhere_new", qualifying=None, sprint=None, result=None, table=None, down=set(), forecast="open-meteo", root=tmp_path, calls=0)
+    w = SimpleNamespace(now=RACE, known=True, circuit="somewhere_new", faulty=set(), qualifying=None, sprint=None, result=None, table=None, down=set(), forecast="open-meteo", root=tmp_path, calls=0)
     (tmp_path / "circuits.json").write_text("{}")
 
     def source(name):
@@ -56,6 +56,8 @@ def weekend(monkeypatch, tmp_path):
     def jolpica(path, table, rows=""):
         source("jolpica")
         season, what = path.split("/")
+        if season == "2029":
+            source("last year")
         if what == "races":
             return [{"round": "1", "raceName": "Test Grand Prix", "Circuit": {"circuitId": w.circuit, "Location": {"lat": "1", "long": "2", "locality": "Testville"}},
                      "date": "2030-03-10", "time": "14:00:00Z", "Sprint": {"date": "2030-03-09", "time": "10:00:00Z"}}] if season == "2030" and w.known else []
@@ -91,13 +93,16 @@ def weekend(monkeypatch, tmp_path):
 
     def export_race(season, rnd, root, force, details_only):
         source("replay")
-        race = w.race()
-        site._write(root / "replay" / "2030" / "R01.json", {"laps": {"LEC": [0.0, 80.0]}, "cars": [
+        path = site.race_file(root / "2030", rnd)
+        race = site._read(path)
+        site._write(root / "replay" / "2030" / f"R{rnd:02d}.json", {"laps": {"LEC": [0.0, 80.0]}, "cars": [
             {"code": r["code"], "finish": r["finish"], **({} if r["grid"] else {"pitStart": True})} for r in race["result"] if r["code"] != "VER"]})
+        site._write(path, {**race, "laps": {"total": 2, "positions": {}, "from": "the replay"}})
         return "a replay"
 
     monkeypatch.setattr(job.export_replay, "export_race", export_race)
     monkeypatch.setattr(job.export_replay, "write_index", lambda root: None)
+    monkeypatch.setattr(job, "passes_tests", lambda season, rnd: rnd not in w.faulty)
 
     def at(hours, **facts):
         for cached in (openf1.session_on, openf1.qualifying_session_key, openf1.driver_info, openf1.acronyms):
@@ -164,6 +169,14 @@ def test_the_call_waits_for_what_it_should_be_based_on_while_there_is_time(weeke
     assert weekend.race()["forecast"] == (None if "forecast" in lacking else {"rain": 0.4, "temp": 21.0})
 
 
+def test_the_call_waits_for_last_years_calendar(weekend):
+    """Without it, it would seem that there was no race here last year."""
+    weekend.at(-20, **SATURDAY, down={"last year"})
+    assert weekend.race() is None
+    weekend.at(-16, down=set())
+    assert weekend.race()["status"] == "predicted"
+
+
 def test_a_call_waits_for_the_race_before_it_but_not_for_one_that_was_cancelled(weekend, monkeypatch):
     there = {1, 2}
     monkeypatch.setattr(site, "race_starts", lambda season: {rnd: RACE - timedelta(weeks=3 - rnd) for rnd in (1, 2, 3)})
@@ -194,11 +207,25 @@ def test_a_source_that_is_down_holds_up_only_what_needs_it(weekend, down):
     assert weekend.race()["status"] == "completed" and weekend.race()["laps"]["total"] == 2 and weekend.file("2030", "standings.json")
 
 
-def test_a_race_without_a_published_call_still_gets_its_result(weekend):
-    weekend.at(30, **SUNDAY)
+def test_what_was_done_is_kept_when_something_else_fails(weekend, monkeypatch):
+    def fail(*args):
+        raise OSError("no")
+
+    for step in ("rebuild_season", "rebuild_index", "write_standings", "write_calendar", "write_circuits", "add_weekend"):
+        monkeypatch.setattr(site, step, fail)
+    weekend.at(-20, **SATURDAY)
+    assert weekend.race()["status"] == "predicted"
+
+
+@pytest.mark.parametrize("lacking", [{}, {"down": {"openf1"}}, {"sprint": None}])
+def test_a_race_without_a_published_call_still_gets_its_result(weekend, lacking):
+    weekend.at(7, **{**SUNDAY, **lacking})
+    assert (weekend.race() is None) == bool(lacking), "for a day it waits for everything that the model should have"
+    weekend.at(30)
     race = weekend.race()
     assert race["status"] == "completed" and not race["predictedLive"] and weekend.calls == 0
-    assert set(race["modelOrder"]) == set(TEAMS), "the model was run on what was known before the race"
+    without_openf1 = {"VER"} if "down" in lacking else set()  # only its entry list says that someone without a time was there
+    assert set(race["modelOrder"]) == set(TEAMS) - without_openf1, "the model was run on what was known before the race"
 
 
 def test_replays_follow_the_result(weekend):
@@ -222,6 +249,27 @@ def test_replays_follow_the_result(weekend):
     weekend.down = set()
     job.update_replays(2030, weekend.root, again=False)
     assert [c["code"] for c in replay()["cars"]] == ["LEC", "HAM", "NOR"]
+
+
+def test_a_replay_that_fails_its_tests_is_taken_back_and_holds_up_no_other(weekend):
+    weekend.at(-20, **SATURDAY)
+    weekend.at(7, **SUNDAY)
+    other = site.race_file(weekend.root / "2030", 2)
+    site._write(other, {**weekend.race(), "round": 2})
+    weekend.faulty = {1}
+    before = weekend.race()
+    job.update_replays(2030, weekend.root, again=False)
+    assert weekend.file("replay", "2030", "R01.json") is None and weekend.race() == before
+    assert weekend.file("replay", "2030", "R02.json") and site._read(other)["laps"]["from"] == "the replay"
+    assert "R1: the replay" in job.missing(2030, weekend.root) or weekend.now < RACE + timedelta(hours=12)
+
+    weekend.faulty = set()
+    job.update_replays(2030, weekend.root, again=False)
+    good = weekend.file("replay", "2030", "R01.json")
+    weekend.at(120, result=LATER)
+    weekend.faulty = {1}
+    job.update_replays(2030, weekend.root, again=False)
+    assert weekend.file("replay", "2030", "R01.json") == good, "an older one that's right is better than a new one that isn't"
 
 
 def test_what_is_missing_after_the_weekend_is_named(weekend):

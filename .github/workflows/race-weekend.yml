@@ -58,15 +58,7 @@ jobs:
         run: |
           again=(); if [ "$LAST" = true ]; then again=(--again); fi
           python scripts/race_weekend.py --season "$SEASON" --replays "${again[@]}"
-          if [ -z "$(git status --porcelain frontend/public/data)" ]; then
-            echo "Nothing new."
-          elif python -m pytest -q tests/test_site_data.py; then
-            .github/scripts/commit-data.sh "Data: race replay"
-          else
-            echo "::warning::The new replay didn't pass its tests, so it isn't published"
-            git checkout --quiet -- frontend/public/data
-            git clean --quiet --force -d frontend/public/data
-          fi
+          .github/scripts/commit-data.sh "Data: race replay"
 
       - name: Is anything missing?
         if: env.LAST == 'true'

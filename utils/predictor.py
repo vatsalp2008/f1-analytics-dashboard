@@ -71,7 +71,6 @@ class RaceConfig:
     season: int = 2025
     circuit_id: str = ""         # Jolpica circuitId, e.g. "monaco"
     historical_round: Optional[int] = None  # same circuit's round in historical_year (None: not raced there)
-    outline_id: str = ""         # bacinger/f1-circuits id for the site's track outline
     race_date: str = ""          # ISO date of the Grand Prix (weather forecast target)
 
 

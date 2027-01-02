@@ -11,6 +11,7 @@ For two weeks a result is compared with the official one: penalties and disquali
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -78,7 +79,8 @@ def update_result(season: int, rnd: int, out: Path, events: dict) -> None:
     if race:
         rows = [site.rescore(season, race, True, out, events)]
     else:  # no call was published, so the model is run now, on what was known before the race
-        site.gather(config_for(season, rnd))
+        if site.now() - site.race_starts(season)[rnd] < timedelta(days=1):
+            site.gather(config_for(season, rnd))  # after a day it does with what there is
         rows = site.export_completed(season, [rnd], True, out, events)
     if rows:
         site.save_backtest(season, rows)
@@ -105,8 +107,8 @@ def update(season: int, root: Path) -> None:
         if saved(out):
             site._write(out / "events.json", list(events.values()))
             attempt("the championship tables", site.write_standings, season, out)
-            site.rebuild_season(season, out, events)
-            site.rebuild_index(root)
+            attempt("the season's summary", site.rebuild_season, season, out, events)
+            attempt("the list of seasons", site.rebuild_index, root)
     attempt("the coming calendar", site.write_calendar, root)
     attempt("new circuits", site.write_circuits, root)
 
@@ -121,6 +123,27 @@ def replay_is_due(root: Path, race: dict) -> bool:
     return not shown or shown != [(r["code"], r["finish"], r["grid"] is None) for r in race["result"] if r["code"] in there]
 
 
+def passes_tests(season: int, rnd: int) -> bool:
+    """Whether the published data's own tests have nothing against a race's replay."""
+    return not subprocess.run([sys.executable, "-m", "pytest", "-q", "tests/test_site_data.py", "-k", f"replay and [{season}-{rnd}]"], cwd=PROJECT_ROOT).returncode
+
+
+def tested_replay(season: int, rnd: int, root: Path) -> str:
+    """Make a race's replay. If that goes wrong or it doesn't pass its tests, everything is as it was before."""
+    replay = root / "replay" / str(season) / f"R{rnd:02d}.json"
+    files = [replay, replay.with_suffix(".bin.gz"), site.race_file(root / str(season), rnd)]
+    before = [path.read_bytes() if path.exists() else None for path in files]
+    try:
+        line = export_replay.export_race(season, rnd, root, True, False)
+        if not passes_tests(season, rnd):
+            raise RuntimeError("it doesn't pass its tests")
+        return line
+    except Exception:
+        for path, content in zip(files, before):
+            path.unlink(missing_ok=True) if content is None else path.write_bytes(content)
+        raise
+
+
 def update_replays(season: int, root: Path, again: bool) -> None:
     """The replays that are due. `again` repeats this weekend's too: OpenF1 fills in some of it hours after the race."""
     out = root / str(season)
@@ -130,12 +153,12 @@ def update_replays(season: int, root: Path, again: bool) -> None:
         print("⏳ replays: left for the next run (OpenF1 is closed while cars are on track)")
         return
     for race in due:
-        line = attempt(f"R{race['round']}, the replay", export_replay.export_race, season, race["round"], root, True, False)
+        line = attempt(f"R{race['round']}, the replay", tested_replay, season, race["round"], root)
         if line:
             print(f"R{race['round']} {race['name']}: {line}", flush=True)
     if due:
-        export_replay.write_index(root)
-        site.rebuild_season(season, out, {e["round"]: e for e in site._read(out / "events.json") or []})
+        attempt("the list of replays", export_replay.write_index, root)
+        attempt("the season's summary", site.rebuild_season, season, out, {e["round"]: e for e in site._read(out / "events.json") or []})
 
 
 # ─── the check after the weekend ───────────────────────────────────────────────

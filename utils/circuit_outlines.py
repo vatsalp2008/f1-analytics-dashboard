@@ -77,13 +77,6 @@ def outline_path(geojson: dict, box: float = 200.0) -> dict:
     return {"name": feature["properties"].get("Name"), "d": d}
 
 
-def outline_for(outline_id: str) -> dict | None:
-    """{'id', 'name', 'd'} for a bacinger circuit id (see utils/circuits.py), or None."""
-    if not outline_id:
-        return None
-    return {"id": outline_id, **outline_path(fetch_geojson(outline_id))}
-
-
 def circuit_card(circuit_id: str, outline_id: str) -> dict:
     """What circuits.json says about one circuit. The location is good enough to ask for its weather."""
     geojson = fetch_geojson(outline_id)

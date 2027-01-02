@@ -98,7 +98,18 @@ def test_configs_follow_the_circuit_not_the_event_name(calendars):
     madrid = circuits.config_for(2026, 14)
     assert barcelona.historical_round == 9, "2026 Barcelona GP learns from 2025's Spanish GP at the same track"
     assert madrid.historical_round is None, "Madrid is new for 2026: no history"
-    assert madrid.race_name == "Spanish Grand Prix" and madrid.outline_id == "es-2026"
+    assert madrid.race_name == "Spanish Grand Prix"
+
+
+def test_last_years_calendar_has_to_be_there_to_say_there_was_no_race(calendars, monkeypatch):
+    def calendar(year):
+        if year == 2025:
+            raise ConnectionError("down")
+        return CALENDARS[year]
+
+    monkeypatch.setattr(sessions, "race_calendar", calendar)
+    with pytest.raises(ConnectionError):
+        circuits.config_for(2026, 7)
 
 
 def test_config_carries_circuit_tuning_and_calendar_facts(calendars):

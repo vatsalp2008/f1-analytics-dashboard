@@ -309,6 +309,7 @@ def export_race(season: int, rnd: int, data_root: Path, force: bool, details_onl
         laps, circuit, saved = positions.build(race, raw, running_order(race)[0], replay.LEAD_IN, lambda: other_season(race, data_root))
         steps, saved["track"] = replay.to_steps(laps, positions.FINE_HZ // HZ), track_payload(circuit)
     details = build_details(race, steps, saved)
+    summary(details)  # it fails without laps of the first two, and then no index could be made
     write_json(json_path, details)
     if not details_only:
         bin_path.write_bytes(replay.pack(steps))
