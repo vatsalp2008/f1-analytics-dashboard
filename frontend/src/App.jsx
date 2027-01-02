@@ -15,10 +15,10 @@ function ScrollToTop() {
   return null;
 }
 
-/** Where the page to call a race used to be: shared links still work. */
-function OldRaceLink() {
+/** Where a season and a race used to be: shared links still work. */
+function OldLink() {
   const { season, round } = useParams();
-  return <Navigate to={`/predict/${season}/${round}`} replace />;
+  return <Navigate to={round ? `/predict/${season}/${round}` : `/predict/${season}`} replace />;
 }
 
 export default function App() {
@@ -39,7 +39,8 @@ export default function App() {
             <Route path="/predict/:season/:round" element={<CallPage />} />
             <Route path="/play/title/:season?" element={<TitlePage />} />
             <Route path="/play/daily/:number?" element={<DailyPage />} />
-            <Route path="/race/:season/:round" element={<OldRaceLink />} />
+            <Route path="/season/:season" element={<OldLink />} />
+            <Route path="/race/:season/:round" element={<OldLink />} />
             <Route path="/credits" element={<Credits />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -71,8 +71,18 @@ test('with both down it says so, so that the last good answer is used', async ()
   expect(answer.headers.get('Cache-Control')).toBe('no-store');
 });
 
-test('it answers nothing else', async () => {
+test('the news can only be read', async () => {
   sites({ bbc: FEED });
-  expect((await ask('/api/other')).status).toBe(404);
   expect((await ask('/api/news', {}, { method: 'POST' })).status).toBe(405);
+});
+
+test.each(['/assets/gone-abc123.js', '/data/2030/season.json', '/img/drivers/NEW-sm.webp', '/api/other'])('%s isn’t there, and it says so', async (path) => {
+  const answer = await ask(path);
+  expect(answer.status).toBe(404);
+  expect(answer.headers.get('Cache-Control')).toBe('no-store');
+});
+
+test.each(['/', '/predict/2026/9', '/play/daily'])('%s is a page, also for something that doesn’t say it’s opening one', async (path) => {
+  const ASSETS = { fetch: vi.fn(async () => new Response('the page')) };
+  expect(await (await ask(path, { ASSETS })).text()).toBe('the page');
 });

@@ -49,7 +49,7 @@ test('a first visit: pick a team, then a driver, then it’s their garage', asyn
   await page.getByRole('button', { name: 'Max Verstappen' }).click();
 
   await expect(garage(page, 'Verstappen’s garage: Red Bull')).toBeAttached();
-  await expect(page).toHaveURL(/f1-analytics-dashboard\/$/);
+  await expect(page).toHaveURL('/');
   await expect(page).toHaveTitle(/Verstappen’s garage/);
   await expect(page.locator('.stage .car img.real:visible')).toHaveAttribute('alt', /Red Bull’s 2026 car, number 3/);
   await expect(page.locator('.driver-tile')).toContainText('2nd in 2026');

@@ -313,6 +313,8 @@ test('links to a race: old ones, another race, and one that isn’t there', asyn
   await expect(garage(page, 'You against the model')).toBeVisible();
   await page.goto('predict/1999');
   await expect(page.getByText('There are no races to call from 1999')).toBeVisible();
+  await page.goto('season/2025'); // where a whole season used to be
+  await expect(page).toHaveURL(/predict\/2025$/);
 });
 
 const WINDOWS = [[1440, 900], [1366, 650], [1280, 720], [1280, 570], [1181, 800], [1024, 640], [820, 1180], [768, 1024], [700, 900], [390, 844], [360, 740], [320, 568], [844, 390], [740, 306], [667, 375], [640, 360]].map(([width, height]) => ({ width, height }));
