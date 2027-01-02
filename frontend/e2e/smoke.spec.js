@@ -234,6 +234,21 @@ test('every page opens with all the races there are by now', async ({ page }) =>
   }
 });
 
+test('a shared link shows what the site is, with a picture', async ({ page, request }) => {
+  const html = await (await request.get('/replay/2026/9')).text(); // what the apps read: the page as it's sent, before any script
+  const says = (name) => html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]+)"`))?.[1];
+  for (const name of ['description', 'og:title', 'og:description', 'og:image:alt']) expect(says(name), name).toBeTruthy();
+  expect(says('og:url'), 'a link to a race would count as one to the front page').toBeUndefined();
+
+  const { pathname } = new URL(says('og:image')); // the address is the live site's, and this may be another copy
+  const picture = await request.get(pathname);
+  expect(picture.headers()['content-type']).toBe('image/jpeg');
+  expect((await picture.body()).length).toBeLessThan(300_000); // WhatsApp leaves out pictures that are too big
+  await page.goto('/credits');
+  const size = await page.evaluate(async (src) => { const img = Object.assign(new Image(), { src }); await img.decode(); return [img.naturalWidth, img.naturalHeight]; }, pathname);
+  expect(size).toEqual([says('og:image:width'), says('og:image:height')].map(Number));
+});
+
 test('unknown addresses lead home', async ({ page }) => {
   await page.goto('no/such/page');
   await expect(garage(page, 'Pick your team')).toBeVisible();

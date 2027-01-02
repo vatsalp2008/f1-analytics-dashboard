@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <!-- The picture that shared links show, public/img/share.jpg: `npm run share-picture` takes it again (take.js).
+       This page isn't part of the site that goes online. -->
+  <head>
+    <meta charset="UTF-8" />
+    <title>The picture for shared links</title>
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <style>
+      body { position: relative; width: 1200px; height: 630px; min-height: 0; overflow: hidden; }
+      .lanes { position: absolute; inset: -170px -150px; display: flex; flex-direction: column; gap: 5px; transform: rotate(-8deg); }
+      .lane { position: relative; flex: 1; background: linear-gradient(90deg, var(--wall2), var(--wall1) 52%, color-mix(in srgb, var(--pool) 60%, var(--wall1))); }
+      .lane img { position: absolute; left: var(--x); bottom: 7px; width: 590px; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .55)); }
+      .shade { position: absolute; inset: 0; background: linear-gradient(98deg, rgba(8, 9, 11, .92) 6%, rgba(8, 9, 11, .68) 32%, rgba(8, 9, 11, .18) 52%, transparent 62%); }
+      .words { position: absolute; inset: 50px 0 30px 58px; text-shadow: 0 4px 30px rgba(0, 0, 0, .6); }
+      .words b { font-size: 32px; }
+      h1 { margin: 42px 0 0 -4px; font-size: 128px; font-weight: 900; font-stretch: 125%; letter-spacing: -.03em; line-height: .88; text-transform: uppercase; }
+      .words p { margin-top: 24px; font-size: 33px; line-height: 1.2; font-weight: 600; }
+      .words small { position: absolute; left: 0; bottom: 0; font-size: 15px; line-height: 1; font-weight: 500; color: rgba(255, 255, 255, .8); }
+    </style>
+  </head>
+  <body>
+    <div class="lanes"></div>
+    <div class="shade"></div>
+    <div class="words">
+      <b class="wide">F1 Analytics</b>
+      <h1>Pick<br />your<br />team</h1>
+      <p>Watch every race in 3D.<br />Call the podium. Beat the model.</p>
+      <small>Unofficial fan project · Car photos: Lukas Raich, CC BY-SA 4.0</small>
+    </div>
+    <script type="module">
+      import { teamById, themeVars } from '/src/teams.js';
+
+      const lanes = document.querySelector('.lanes');
+      for (const [id, x] of [['audi', 1010], ['mercedes', 905], ['ferrari', 765], ['mclaren', 835], ['redbull', 690], ['cadillac', 800]]) {
+        const team = teamById(id);
+        const lane = document.createElement('div');
+        lane.className = 'lane';
+        for (const [name, value] of Object.entries({ ...themeVars(team), '--x': `${x}px` })) lane.style.setProperty(name, value);
+        lane.innerHTML = `<img src="/img/teams/${team.drivers[0]}.webp" alt="" />`;
+        lanes.append(lane);
+      }
+      await Promise.all([document.fonts.ready, ...[...document.images].map((img) => img.decode())]);
+      document.body.dataset.ready = '';
+    </script>
+  </body>
+</html>

@@ -34,7 +34,7 @@ export default defineConfig([
     languageOptions: { globals: { ...globals.browser, ...globals.vitest } },
   },
   {
-    files: ['vite.config.js', 'eslint.config.js', 'playwright.config.js', 'e2e/**/*.js'],
+    files: ['vite.config.js', 'eslint.config.js', 'playwright.config.js', 'e2e/**/*.js', 'share/*.js'],
     languageOptions: { globals: globals.node },
   },
 ])
