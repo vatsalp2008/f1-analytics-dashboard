@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>F1 Analytics has moved</title>
+    <link rel="canonical" href="NEW_ADDRESS/" />
+    <script>
+      // The same page at the new address, which knows its own old ones (frontend/src/App.jsx)
+      const inside = location.pathname.replace(/^\/f1-analytics-dashboard/, '') || '/';
+      location.replace('NEW_ADDRESS' + inside + location.search + location.hash);
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=NEW_ADDRESS/" /></noscript>
+    <style>
+      body { display: grid; min-height: 90vh; place-content: center; text-align: center; font: 1.1rem/1.5 system-ui, sans-serif; color: #f4f5f7; background: #08090b; }
+      a { color: #ffd60a; }
+    </style>
+  </head>
+  <body>
+    <p>F1 Analytics has moved.<br /><a href="NEW_ADDRESS/">Go to the new address</a></p>
+  </body>
+</html>
