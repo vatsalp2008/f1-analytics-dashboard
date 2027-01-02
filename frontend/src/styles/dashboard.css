@@ -44,7 +44,6 @@
 .chip[aria-pressed="true"], .chip.right { background: var(--prim); color: var(--ink); border-color: var(--prim); }
 .chip[aria-pressed="true"]:hover { background: var(--prim); }
 .chip.wrong { text-decoration: line-through; text-decoration-thickness: 2px; }
-.chip.faded { opacity: .6; }
 .chip[aria-disabled="true"] { cursor: default; }
 
 /* ── the big screen ── */

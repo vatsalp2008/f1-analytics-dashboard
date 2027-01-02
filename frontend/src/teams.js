@@ -43,8 +43,6 @@ export const teamByData = (name) => TEAMS.find((t) => t.data === name || t.was?.
 /** What the site calls a team in the results: "Racing Bulls" for "RB F1 Team", but still "Sauber" for Sauber. */
 export const teamLabel = (name) => TEAMS.find((t) => t.data === name)?.name ?? name;
 
-export const teamOfDriver = (code) => TEAMS.find((t) => t.drivers.includes(code)) ?? null;
-
 /** A theme as CSS variables, for a style prop. */
 export const themeVars = (team) => (team ? {
   '--wall1': team.wall[0], '--wall2': team.wall[1], '--pool': team.pool, '--word1': team.word[0], '--word2': team.word[1],

@@ -10,7 +10,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend.predictions_service import build_prediction_payload  # noqa: E402
 from scripts.export_site_data import classification, entrants  # noqa: E402
 from utils import openf1  # noqa: E402
 from utils.circuit_outlines import outline_path  # noqa: E402
@@ -57,17 +56,6 @@ def test_openf1_names_are_written_as_people_write_them(monkeypatch):
     openf1.driver_info.cache_clear()
     assert [d["name"] for d in openf1.driver_info(-1).values()] == ["Max Verstappen", "Zhou Guanyu", "Nyck De Vries", None]
     openf1.driver_info.cache_clear()
-
-
-def test_prediction_payload_is_json_safe():
-    class Config:
-        round_number, race_name, fastf1_name, model_type, has_sprint = 8, "Monaco Grand Prix", "Monaco", "xgboost", False
-
-    df = pd.DataFrame({"Driver": ["NOR", "LEC"], "QualifyingTime": [70.1, float("nan")]})
-    payload = build_prediction_payload(2025, Config, df)
-    assert payload["round"] == 8 and payload["model"] == "xgboost"
-    assert payload["predictions"][1] == {"Driver": "LEC", "QualifyingTime": None}
-    assert "confidence" not in payload["predictions"][0]
 
 
 CALENDARS = {

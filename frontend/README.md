@@ -7,6 +7,7 @@ needs no server of its own. The [main README](../README.md) says what it does an
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # into dist/
+npm run share-picture   # takes public/img/share.jpg, which shared links show, of share/picture.html
 npm run lint
 npm test           # Vitest: everything that isn't drawing, mostly against the published data
 npm run test:e2e   # Playwright: the built site in a real browser

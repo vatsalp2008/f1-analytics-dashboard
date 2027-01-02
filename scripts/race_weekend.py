@@ -19,7 +19,6 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from backend.f1_service import get_events  # noqa: E402
 from scripts import export_replay, export_site_data as site  # noqa: E402
 from utils import openf1, sessions  # noqa: E402
 from utils.circuits import config_for  # noqa: E402
@@ -94,7 +93,7 @@ def update(season: int, root: Path) -> None:
     raced = [r for r, start in starts.items() if start <= now and (now - start < openf1.SETTLES or have.get(r) != "completed")]
     coming = [r for r, start in starts.items() if now < start <= now + AHEAD]
     if raced or coming:
-        listed = attempt("names and places", get_events, season) or site._read(out / "events.json") or []
+        listed = attempt("names and places", sessions.events, season) or site._read(out / "events.json") or []
         events = site.events_by_round(season, listed)
         for rnd in coming:
             if rnd not in have:  # once it's out, the call stands
