@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readData, readTable } from './testing/data';
-import { GRID_SEASON, TEAMS, teamByData, teamById, teamOfDriver, themeVars } from './teams';
+import { GRID_SEASON, TEAMS, teamByData, teamById, themeVars } from './teams';
 
 const rgb = (hex) => { const h = hex.length === 4 ? hex.replace(/#(.)(.)(.)/, '#$1$1$2$2$3$3') : hex; return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 const light = (c) => c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -51,7 +51,6 @@ test('every team in the results has a garage, whatever it was called', () => {
 test('lookups', () => {
   expect(teamById('ferrari').name).toBe('Ferrari');
   expect(teamById('toyota')).toBeNull();
-  expect(teamOfDriver('VER').id).toBe('redbull');
   expect(themeVars(teamById('haas'))).toMatchObject({ '--prim': '#ff2e3e' });
   expect(themeVars(null)).toEqual({});
 });

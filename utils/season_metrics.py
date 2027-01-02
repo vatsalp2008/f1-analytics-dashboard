@@ -2,10 +2,9 @@
 
 `TRACK_SPECIALISTS` is a per-circuit, per-driver multiplier on lap time. Lower = faster
 at this circuit. Hand-curated; covers 6 circuits (Albert Park, Shanghai, Suzuka, Bahrain,
-Monaco, Interlagos). A FastF1-derived rank-based replacement was prototyped in
-`utils/track_specialists.py` but **regressed the backtest by 0.014 ρ**, so the hand-coded
-values are still authoritative. See backtest_results/2025_fastf1_specialists.json for the
-comparison run.
+Monaco, Interlagos). Working them out from each driver's results there in 2023 and 2024 was
+tried for all 24 and **made the backtest worse by 0.014 ρ** (backtest_results/2025_fastf1_specialists.json,
+code in commit aa95326), so these stay.
 """
 import numpy as np
 
