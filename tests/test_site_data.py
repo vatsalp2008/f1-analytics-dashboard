@@ -28,6 +28,13 @@ def read(*parts):
     return json.loads(DATA.joinpath(*parts).read_text())
 
 
+def table_of(season: int) -> dict:
+    """The official standings. A new season has none before its first race, or for a while after it."""
+    if season == SEASONS[-1] and sum(s == season for s, _ in RACES) < 2 and not (DATA / str(season) / "standings.json").exists():
+        pytest.skip(f"{season} has no table yet")
+    return read(str(season), "standings.json")
+
+
 def test_every_finished_race_has_a_replay_and_is_listed():
     assert [r for r in RACES if r not in REPLAYS and r[0] < 2027] == [], "from 2027 on, a result can be published before its replay"
     listed = read("replay", "index.json")["races"]
@@ -102,8 +109,7 @@ def test_everyone_has_a_slot_of_their_own_on_the_grid(season, rnd):
 
 @pytest.mark.parametrize("season", SEASONS)
 def test_results_add_up_to_the_official_standings(season):
-    drivers, teams = Counter(), Counter()
-    table = read(str(season), "standings.json")
+    drivers, teams, table = Counter(), Counter(), table_of(season)
     for path in (DATA / str(season) / "races").glob("R*.json"):
         race = json.loads(path.read_text())
         if race["round"] > table["round"]:
@@ -118,7 +124,7 @@ def test_results_add_up_to_the_official_standings(season):
 @pytest.mark.parametrize("season", SEASONS)
 def test_season_file_adds_up_to_the_official_standings(season):
     """The title calculator counts from season.json alone."""
-    data, table = read(str(season), "season.json"), read(str(season), "standings.json")
+    data, table = read(str(season), "season.json"), table_of(season)
     points = Counter({code: sum(r["points"] for r in d["rounds"] if r["round"] <= table["round"]) for code, d in data["drivers"].items()})
     for rnd, sprint in data["sprints"].items():
         if int(rnd) <= table["round"]:

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readData } from './testing/data';
+import { readData, readTable } from './testing/data';
 import { GRID_SEASON, TEAMS, teamByData, teamById, teamOfDriver, themeVars } from './teams';
 
 const rgb = (hex) => { const h = hex.length === 4 ? hex.replace(/#(.)(.)(.)/, '#$1$1$2$2$3$3') : hex; return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
@@ -41,7 +41,9 @@ describe.each(TEAMS)('$name', (team) => {
 
 test('every team in the results has a garage, whatever it was called', () => {
   for (const { season } of readData('seasons.json').seasons) {
-    for (const row of readData(`${season}/standings.json`).teams) expect(teamByData(row.team), row.team).not.toBeNull();
+    const drivers = Object.values(readData(`${season}/season.json`).drivers);
+    const names = [...drivers.flatMap((d) => [d.team, ...d.rounds.map((r) => r.team ?? d.team)]), ...(readTable(season)?.teams ?? []).map((t) => t.team)];
+    for (const name of new Set(names)) expect(teamByData(name), name).not.toBeNull();
   }
   expect(teamByData('Sauber').id).toBe('audi');
 });

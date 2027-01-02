@@ -122,7 +122,7 @@ export default function Call({ race, seasons, team, driver, step, onStep, reduce
     show(CALL);
   };
   const next = nextToCall(seasons, calls, race.season, race.round);
-  const onward = next && [`Next: ${next.short}`, () => navigate(`/predict/${next.season}/${next.round}`)];
+  const onward = next && [`Next: ${next.short}${next.season === race.season ? '' : ` ${next.season}`}`, () => navigate(`/predict/${next.season}/${next.round}`)];
   const main = {
     [CALL]: locked ? ['See the model’s call', () => go(MODEL)] : missing ? [['Pick one more', 'Pick two more', 'Pick three drivers'][missing - 1], null] : ['Lock it in', () => go(MODEL)],
     [MODEL]: upcoming ? onward : ['Start the race', () => go(RACE)],
