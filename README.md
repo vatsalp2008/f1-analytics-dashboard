@@ -3,6 +3,8 @@
 [![CI](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/vatsalp2008/f1-analytics-dashboard/actions/workflows/ci.yml)
 · Live site: **https://f1-analytics.vatsalp2008.workers.dev**
 
+[![Pick your team: 2026 Formula 1 cars, each on its team’s colour](frontend/public/img/share.jpg)](https://f1-analytics.vatsalp2008.workers.dev)
+
 Pick your Formula 1 team and your driver, and the site turns into their garage: every race of 2025 and 2026 in 3D,
 podiums to call against a machine-learning model, a season to rewrite race by race, a puzzle a day, the news and the
 countdown to the next session. Behind it are a race predictor, tested on every Grand Prix of both seasons and published
@@ -170,29 +172,33 @@ rest is tested against the values Python packed, over all 47 races.
 
 ## Run it
 
+The site, with the data that's in this repository:
+
+```bash
+npm install --prefix frontend
+npm run dev --prefix frontend             # http://localhost:5173
+```
+
+Everything it shows is a file, except the news: the dev server answers `/api/news` itself, with the hosted worker's own
+code. To make those files again:
+
 ```bash
 python3 -m venv f1env
-npm run install-all                       # Python deps + both npm installs
-f1env/bin/python -m pip install -r requirements-dev.txt
+f1env/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
 
-f1env/bin/python -I scripts/fetch_driver_photos.py  # every driver, cut out, in two sizes -> frontend/public/img/drivers (macOS 14+)
-f1env/bin/python scripts/fetch_team_photos.py  # every 2026 car, cut out -> frontend/public/img/teams (macOS 14+)
 f1env/bin/python scripts/export_site_data.py --season 2025   # backtest + site data -> frontend/public/data/2025
 f1env/bin/python scripts/export_site_data.py --season 2026
 f1env/bin/python scripts/export_site_data.py --season 2026 --extras   # only qualifying stats, sprints, standings, calendar
+f1env/bin/python scripts/export_replay.py                    # every finished race that has no replay yet
 f1env/bin/python scripts/race_weekend.py                     # what the race-weekend job runs: whatever is new this year
 
-npm run dev --prefix frontend             # the site, on http://localhost:5173
+f1env/bin/python -I scripts/fetch_driver_photos.py           # every driver, cut out, in two sizes (macOS 14+)
+f1env/bin/python scripts/fetch_team_photos.py                # every 2026 car, cut out (macOS 14+)
+npm run share-picture --prefix frontend                      # the picture that shared links show (needs Google Chrome)
 ```
-
-The site runs from the exported files alone. The dev server answers `/api/news` itself, with the hosted worker's own
-code. `npm run dev` in the main folder also starts the FastAPI server in `backend/` on port 8000, which the site no
-longer uses.
 
 Other entry points: `f1env/bin/python scripts/predict_race.py --season 2026 --round 6` (one race, live
 forecast) and `f1env/bin/python scripts/run_backtest.py 2026` (backtest table in the terminal).
-
-The legacy desktop replay GUI needs two more packages: `pip install -r requirements-desktop.txt`.
 
 ### Tests and checks
 
@@ -233,7 +239,7 @@ pull requests are tested but get no preview.
 | `GUARDIAN_KEY` | Optional: a free, non-commercial [developer key](https://open-platform.theguardian.com/access/) for stories about the chosen team. Without it the news is the BBC's only |
 
 A domain of your own can be added at any time in Cloudflare's dashboard: the worker's **Settings → Domains & Routes →
-Add → Custom Domain**.
+Add → Custom Domain**. Then change the address of the picture that shared links show, in `frontend/index.html`.
 
 The site's first address, on GitHub Pages, is a signpost now. [`old-address.yml`](.github/workflows/old-address.yml)
 puts it there: it sends every old link to the same page at the new address, and is run by hand from the Actions tab if
@@ -272,31 +278,41 @@ Most of it goes by itself. These don't, and are best done before the first race:
 - **Drivers and teams**: `frontend/src/teams.js` has each team's two drivers and colours, and the year they're from
   (`GRID_SEASON`)
 - **Photos**: `scripts/fetch_driver_photos.py` and `scripts/fetch_team_photos.py`. Cutting them out needs a Mac
+- **The picture for shared links**: take it again with `npm run share-picture`, once the new cars are in
 - **New circuits**: add them to `CIRCUITS` in `utils/circuits.py` and to `PLACES` in `utils/circuit_outlines.py`
 
 ## Project structure
 
 ```
 utils/              predictor, backtest, circuits (per-circuit tuning, configs for any season), jolpica and openf1 (the
-                    sources), sessions (results as tables), circuit outlines, weather, season metrics
+                    sources), sessions (calendars and results as tables), circuit outlines, weather, season metrics
                     positions (repairs the car position feed), replay (packs it, and tells the race's story),
                     season extras (qualifying, sprints, standings)
 scripts/            export_site_data.py, export_replay.py, race_weekend.py (runs both by itself), predict_race.py,
                     run_backtest.py, fetch_driver_photos.py, fetch_team_photos.py, cutout.swift
-backend/            the earlier site's FastAPI server. The exporter still uses its calendar and prediction code
 frontend/src/       garage/ (choosing a team, a driver or a race, and the backdrop), dashboard/ (a file per panel),
                     watch/ (a race's own page), replay/ (reads and draws races), predict/ (calling a race, and you
                     against the model), play/ (title calculator, daily challenge), pages/ (credits), teams.js (names,
                     colours, drivers), styles/
 frontend/worker/    the news, for the one address that isn't a file (on Cloudflare: frontend/wrangler.jsonc)
+frontend/share/     draws the picture that shared links show
 frontend/public/    data/seasons.json, data/calendar.json, data/circuits.json, data/{2025,2026}/*.json, data/replay/
                     (all exported), img/ (photos + credits.json), fonts/
 backtest_results/   saved backtest runs
 tests/              pytest suite
 frontend/e2e/       Playwright smoke tests
 .github/            CI, deployment and previews, the race-weekend job, the signpost at the old address
-desktop/            legacy Arcade replay GUI
 ```
+
+## What's next
+
+1. **A driving game** on the same 3D tracks, with you as the driver.
+2. **Beat the grid.** The model trails the qualifying order on average. Ideas: predict the places a driver gains or loses
+   instead of a lap time, use the pace from sprints and practice (OpenF1 has those laps), and tune it again after a
+   change of rules.
+3. **How the model did, as a story**: easy races, chaotic ones, and the model against the grid, told as you scroll.
+4. **Track specialists from data.** Working them out from past results made the backtest slightly worse (see
+   `utils/season_metrics.py`). A softer version, in which recent races count for more, might not.
 
 ## Credits
 
@@ -308,12 +324,11 @@ desktop/            legacy Arcade replay GUI
   from the `credits.json` files in `frontend/public/img/drivers` and `teams`
 - Driver portraits: Wikimedia Commons (each driver's Wikipedia lead photo unless overridden), CC BY / CC BY-SA /
   CC0, cut out of their backgrounds with Apple's Vision framework
-- Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds
+- Team cars: Lukas Raich, 2026 Austrian Grand Prix, Wikimedia Commons, CC BY-SA 4.0, cut out of their backgrounds. The
+  picture at the top, which shared links show too, is made of them, so the same licence goes for it
 - News: [BBC Sport](https://www.bbc.co.uk/sport/formula1)'s RSS feed, whole and in its own order
 - Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License
 - Weather forecasts: [Open-Meteo](https://open-meteo.com)
-- The earlier replay viewer, in `desktop/` and `backend/`: [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay)
-  by Tom Shaw
 
 ## Licence
 

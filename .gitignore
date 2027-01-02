@@ -1,69 +1,29 @@
 # Python
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-
-# Virtual environments
+.pytest_cache/
 f1env/
-env/
-venv/
-ENV/
-.env
+.venv/
 
-# FastF1 Cache
+# What the scripts have downloaded, so that they ask for it only once
 data/cache/
-vision_output/
-f1_cache/
-.DS_Store
-f1env/
-data/cache/**/*.json
-*.cache
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb
-
-# Logs
-*.log
-
-# API Keys (if any)
-config.py
-*apikey*
-*api_key*
-
-# === Web dashboard ===
+# The site
 node_modules/
 dist/
-build/
-.vite/
 .wrangler/
-*.local
-
-# === Desktop replay GUI ===
-output_animation.mp4
-still_frame.png
-.fastf1-cache/
-data/computed_data/
-
-# === Type checkers ===
-.mypy_cache/
-
-# === Local Claude Code state ===
-.claude/
-
-# === Playwright ===
 frontend/playwright-report/
 frontend/test-results/
 frontend/blob-report/
+
+# Keys
+.env*
+.dev.vars*
+*apikey*
+*api_key*
+
+# This computer's own
+.DS_Store
+.claude/
+.vscode/
+.idea/
+*.log
