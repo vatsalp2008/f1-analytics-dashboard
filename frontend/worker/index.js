@@ -1,20 +1,21 @@
 /**
  * What the site needs beyond its files: the news. GET /api/news answers {bbc, guardian}, each
- * {stories: [{title, text, link, date}]} or null if it couldn't be fetched. It runs as a Cloudflare Worker,
+ * {stories: [{title, text, link, date}], cache} or null if it couldn't be fetched. It runs as a Cloudflare Worker,
  * for every request that isn't for a file (see wrangler.jsonc), and vite.config.js runs the same code for
  * the news on your own computer.
  *
  * The BBC's feed is passed on whole and in its own order, as its terms ask. The Guardian's
  * needs a free key, kept in a secret called GUARDIAN_KEY; without one that half stays null.
  *
- * Cloudflare keeps each answer for as long as its Cache-Control says, so the BBC and the
- * Guardian are asked about twice an hour however many people visit. If both fail, the 502
- * makes Cloudflare fall back on the last good answer.
+ * Cloudflare keeps what each of them said for half an hour (`cache` is HIT if it still had it), and so does the
+ * visitor's browser. It does so separately in every city it answers from, so each city asks twice an hour at most,
+ * however many people visit.
  */
 const BBC = 'https://feeds.bbci.co.uk/sport/formula1/rss.xml';
 const GUARDIAN = 'https://content.guardianapis.com/search?tag=sport/formulaone&order-by=newest&page-size=50&show-fields=trailText';
 const HALF_AN_HOUR = 1800;
 const SOON = 120; // try again this much later when one of them is missing
+const KEEP = { cacheEverything: true, cacheTtlByStatus: { '200-299': HALF_AN_HOUR, '300-599': -1 } }; // never an error
 const WAIT = 8000; // milliseconds before giving up on one
 
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -46,13 +47,13 @@ export function readGuardian(answer) {
     .filter((s) => s.title && /^https:\/\//.test(s.link));
 }
 
-/** {stories}, or null if they can't be had. */
+/** {stories, cache}, or null if they can't be had. */
 async function ask(url, read) {
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'news-reader/1.0' }, signal: AbortSignal.timeout(WAIT) });
+    const res = await fetch(url, { headers: { 'User-Agent': 'news-reader/1.0' }, signal: AbortSignal.timeout(WAIT), cf: KEEP });
     if (!res.ok) return null;
     const stories = await read(res);
-    return stories.length ? { stories } : null;
+    return stories.length ? { stories, cache: res.headers.get('CF-Cache-Status') } : null;
   } catch {
     return null;
   }

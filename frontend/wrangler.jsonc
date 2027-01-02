@@ -11,8 +11,9 @@
     // A browser opening a page gets index.html, without running the worker
     "not_found_handling": "single-page-application"
   },
-  // The worker's answers are kept for as long as their Cache-Control says, without running it again
-  "cache": { "enabled": true },
+  // Left out on purpose: "cache". It keeps the worker's answers, but makes every file of the site count towards the
+  // free plan's 100,000 requests a day as well. Without it files are free, and the worker has the news kept by itself.
+
   // Every pull request gets an address of its own (.github/workflows/ci.yml), with the same settings
   "previews": {}
 }
